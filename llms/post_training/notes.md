@@ -66,7 +66,7 @@
       - The key here is that the model itself generates $`y \mid x`$. 
         - We then also need the KL divergence term to prevent the model from just generating gibberish that just tricks the imperfect reward model. 
     - Why is this not RL?
-        - See "Reward Modeling" below. 
+        - See [Where the signal comes from](../evals/llm_evals.md#where-the-signal-comes-from). 
 
 ## Direct Preference Optimization (DPO)
 
@@ -99,33 +99,9 @@
   - When the objective of SFT is the same as reward modeling, as in RLCAI, some research may skip this step, i.e. create pairs from the helpful-only model and rank.
   - For reasoning tasks, one might think that we need data for SFT. Deepseek-R1 Zero showed that it was possible to train a base model to have reasoning capabilities just with RL (providing a reward for getting the answer and formatting right, rather than predicting next token).
 
-## Reward Modeling
+## Reward Modeling and Reward Hacking
 
-- RLHF uses human labels to generate preferences and model rewards.
-- [RLAIF](../../fundamentals/dl/23_safety/03_alignment.md) uses AI to generate preferences and model rewards.
-- [GenRM](https://arxiv.org/pdf/2410.12832) uses human labels with AI CoT reasoning to address short-comings
-  - RLHF doesn't generalize to out of distribution data well
-  - RLAIF may not capture human preferences accurately
-- DeepSeek R1 uses:
-  - Rule-based rewards (accuracy and formatting) for reasoning data.
-  - Something else for general data (need to check DeepSeek V3's pipeline)
-- Human ranking provides a poor proxy of the true objective function ([Karpathy](https://x.com/karpathy/status/1821277264996352246?lang=en)). I assume he would have similar thoughts regarding rule-based reward modeling.
-- When the objective of SFT is the same as reward modeling, as in RLCAI, [DPF](https://arxiv.org/pdf/2402.07896) skips reward modeling and uses start and end points of SFT.
-
-## Reward Hacking
-
-- The policy exploits the reward signal instead of improving the capability it proxies. In agentic RL this extends to _environment-level_ exploits: hardcoding expected test outputs, tool-call hacking (satisfying procedural checks without using tool outputs), sandbox edge cases.
-- [GLM-5](https://arxiv.org/pdf/2602.15763) mitigates with a **hybrid reward system** — three signal types with complementary failure modes:
-  - Rule-based rewards: precise and interpretable, but limited to aspects expressible as deterministic rules
-  - Outcome reward models (ORMs): low-variance, training-efficient, but most susceptible to hacking ("the policy exploits superficial patterns rather than genuinely improving core capability")
-  - Generative reward models (GRMs): an LM produces scalar/structured evaluations — more robust to exploitation, but higher variance
-  - Blending the three balances precision, efficiency, and robustness
-- Agentic GRM ([Kimi K3, arXiv 2607.24653](https://arxiv.org/abs/2607.24653)): for non-verifiable general tasks, the judge is itself an agent (can inspect/interact with the product rather than judge text alone), running tournament-style binary comparisons (as in K2.5) under a mandatory protocol: read the outcome/product → generate a rubric → score each candidate against it → record scores in a scorepad
-  - Verbosity is the classic GRM exploit (judges drift toward longer outputs), so K3 adds budget-based verbosity control: exceed $`\sigma \cdot \ell_0`$ (a cold-start-estimated verbosity budget × multiplier) and the candidate automatically loses the comparison
-- Meta-verifiers ([DeepSeekMath-V2](https://arxiv.org/abs/2511.22570)): when the verifier is itself trained (GRPO), it can be hacked too — it can earn full reward predicting correct scores while hallucinating non-existent issues
-  - The meta-verifier scores the verifier's _critiques_ (are the flagged issues real and well-justified?), rewarding faithful self-critique; the verifier is then retrained on meta-verifier-approved signal
-  - Verification compute can be scaled at inference to auto-label hard proofs → more verifier training data
-  - Details in [LLM Evals](../evals/llm_evals.md)
+- Moved to [Evals and Reward Models](../evals/llm_evals.md): where reward signals come from, outcome vs process reward models, generative verifiers (DeepSeekMath-V2's verifier and meta-verifier), rubric verifiers for agents, reward design, and reward hacking.
 
 ## Inference-time scaling 
 
@@ -136,6 +112,7 @@ Motivation: a transformer's depth per forward pass is fixed, so a single pass ca
 - Explain step by step (chain-of-thought prompting)
 - Majority voting (self-consistency)
 - Verification and sequential revision
+  - Best-of-N with a trained verifier beats majority voting, and the gap grows with $`N`$ (78% vs 70% on MATH at $`N`$ = 1860 with a [process reward model](../evals/llm_evals.md#outcome-vs-process-reward-models))
   - In the revision setup, a logprob scorer can be used just to determine whether the revised answer is better
 - ![raschka_inference_scaling_3methods.png](images/raschka_inference_scaling_3methods.png)[Source](https://github.com/rasbt/reasoning-from-scratch/blob/main/ch04/01_main-chapter-code/ch04_main.ipynb)
 

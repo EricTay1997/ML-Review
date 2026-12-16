@@ -4,7 +4,7 @@ This repository helps me consolidate my knowledge regarding various ML topics. I
 
 ## [llms/](llms/)
 
-Current, actively-growing notes on the modern LLM stack — new knowledge lands here. See the [llms index](llms/README.md) for the full map and [llms/TODO.md](llms/TODO.md) for the write-up backlog:
+Notes on the modern LLM stack. See the [llms index](llms/README.md) for the full map. Last updated: Dec 16 2026.
 
 [architecture](llms/architecture/) ·
 [optimization](llms/optimization/) ·
@@ -20,5 +20,5 @@ Current, actively-growing notes on the modern LLM stack — new knowledge lands 
 
 Knowledge I accumulated in the past (originally for interview prep) — good reference, but dated in places. See the [fundamentals index](fundamentals/README.md):
 
-[classical](fundamentals/classical/) ·
+[classical machine learning](fundamentals/classical/) ·
 [dl](fundamentals/dl/)

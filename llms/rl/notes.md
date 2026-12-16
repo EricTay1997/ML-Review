@@ -1,8 +1,8 @@
 # RL for LLMs: Policy Gradients, PPO, GRPO and Friends
 
-The main RL document. Primary source is Cameron Wolfe's [Reinforcement Learning for LLMs](https://cameronrwolfe.substack.com/p/llm-rl), with derivations filled in from [Spinning Up](https://spinningup.openai.com/en/latest/spinningup/rl_intro3.html) and the [TRPO paper](https://arxiv.org/pdf/1502.05477). The off-policy / async sections draw on [Is Frontier Asynchronous RL Solved?](https://luk-huang.github.io/personal-website/blog/is-frontier-asynchronous-rl-solved.html) and [Staleness in Fully Async RL](https://www.appliedcompute.com/research/staleness-in-fully-async-rl).
+The main RL document. Primary source is Cameron Wolfe's [Reinforcement Learning for LLMs](https://cameronrwolfe.substack.com/p/llm-rl), with derivations filled in from [Spinning Up](https://spinningup.openai.com/en/latest/spinningup/rl_intro3.html) and the [TRPO paper](https://arxiv.org/pdf/1502.05477). The off-policy / async sections draw on [Is Frontier Asynchronous RL Solved?](https://luk-huang.github.io/personal-website/blog/is-frontier-asynchronous-rl-solved.html) and [Staleness in Fully Async RL](https://www.appliedcompute.com/research/staleness-in-fully-async-rl). PPO implementation details come from [The N Implementation Details of RLHF with PPO](https://huggingface.co/blog/the_n_implementation_details_of_rlhf_with_ppo) and the [Coding PPO from Scratch](https://medium.com/analytics-vidhya/coding-ppo-from-scratch-with-pytorch-part-1-4-613dfc1b14c8) series.
 
-Related notes: classic RL (MDPs, value functions, TD vs MC, DQN) lives in [RL fundamentals](../../fundamentals/dl/18_rl/notes.md). KL estimators and the KL-as-reward vs KL-as-loss story live in [KL Divergence](kl_divergence.md). The engineering details of the PPO-based RLHF pipeline are in [RLHF with PPO](rlhf_ppo.md).
+Related notes: classic RL (MDPs, value functions, TD vs MC, DQN) lives in [RL fundamentals](../../fundamentals/dl/18_rl/notes.md). KL estimators and the KL-as-reward vs KL-as-loss story live in [KL Divergence](kl_divergence.md). [RLHF with PPO](rlhf_ppo.md) is a case study of OpenAI's original 2019 RLHF code: the parts that carry over to any PPO-on-LLM setup are in [PPO for LLMs](#ppo-for-llms-the-rlhf-recipe) below, and that file keeps what's specific to the codebase (reward-model training, its adaptive-KL controller, a PyTorch vs TensorFlow Adam gotcha).
 
 ## Setup
 
@@ -18,7 +18,7 @@ Related notes: classic RL (MDPs, value functions, TD vs MC, DQN) lives in [RL fu
   - **MDP (token-level):** each token is an action, $`p_\theta(\tau \mid x) = \prod_t \pi_\theta(y_t \mid x, y_{<t})`$. Supports per-token (process) rewards.
   - **Bandit (completion-level):** the whole completion $`y`$ is one action with $`\log \pi_\theta(y \mid x) = \sum_t \log \pi_\theta(y_t \mid x, y_{<t})`$. Natural when the reward arrives only at the end. It helps that the log-prob of the sequence is just the sum of token log-probs.
 - **Rewards.**
-  - *Outcome* rewards: one scalar per completion (sparse, harder credit assignment). *Process* rewards: per step (denser, need a PRM).
+  - *Outcome* rewards: one scalar per completion (sparse, harder credit assignment). *Process* rewards: per step (denser, need a process reward model (PRM) trained on step-level correctness labels). As best-of-N verifiers on MATH, PRMs beat outcome reward models (ORMs), 78% vs 72%; see [Outcome vs process reward models](../evals/llm_evals.md#outcome-vs-process-reward-models).
   - *RLHF*: preference data $`\to`$ reward model (LLM + regression head), then RL against it. *RLVR*: deterministic verifiers (string match, unit tests). 
   - Reward is usually regularized toward a frozen reference $`\pi_{\mathrm{ref}}`$ via a KL penalty, either folded into the reward or added to the loss. See [KL Divergence](kl_divergence.md); the choice and implementation details are non-trivial
 - **On- vs off-policy.** On-policy: the samples come from the policy being differentiated, no correction needed (REINFORCE). Off-policy: samples from some other $`\mu`$ (a stale snapshot, a different inference engine, or the policy from a few gradient steps ago). Correct with importance sampling: <div align="center">
@@ -102,7 +102,8 @@ The point of TRPO: in the on-policy setting we know the gradient *direction* but
   - The surrogate objective (so we can take multiple updates per rollout) and
   - "Don't move too far from $`\pi_{\mathrm{old}}`$", and enforces the second with clipping instead of a KL constraint.
 - **Objective.** With policy ratio $`r_t(\theta) = \pi_\theta(a_t \mid s_t) / \pi_{\theta_{\mathrm{old}}}(a_t \mid s_t)`$ (the ratio to the policy *before* any updates on this batch): <div align="center">
-  $`\displaystyle \max_\theta\; \mathbb{E}_{\tau \sim \pi_{\mathrm{old}}}\!\left[\sum_{t=0}^{T} \min\Big(r_t(\theta) A_t,\; \mathrm{clip}\big(r_t(\theta), 1-\epsilon, 1+\epsilon\big) A_t\Big)\right], \qquad \epsilon \approx 0.2`$ </div>
+  $`\displaystyle \max_\theta\; L^{\mathrm{CLIP}}(\theta) = \mathbb{E}_{\tau \sim \pi_{\mathrm{old}}}\!\left[\sum_{t=0}^{T} \min\Big(r_t(\theta) A_t,\; \mathrm{clip}\big(r_t(\theta), 1-\epsilon, 1+\epsilon\big) A_t\Big)\right], \qquad \epsilon \approx 0.2`$ </div>
+  $`L^{\mathrm{CLIP}}`$ is the *clipped surrogate*: TRPO's surrogate objective with the ratio clipped.
 - **The four cases.** 
 
   | | $`A_t > 0`$ (reinforce) | $`A_t < 0`$ (suppress) |
@@ -114,10 +115,11 @@ The point of TRPO: in the on-policy setting we know the gradient *direction* but
   - Clipping only ever removes the *incentive to keep going* in the direction the advantage already moved you. Moving the wrong way is never clipped, so the objective always pulls the ratio back toward the interval.
   - It is *not* a hard constraint: nothing stops $`r_t`$ from leaving the interval, the gradient just vanishes once it has. **A clipped token contributes nothing to the update.** This matters later (CISPO).
   - The upper bound is only active for positive advantages and the lower bound only for negative ones: the clipping is directional. That asymmetry is what DAPO's clip-higher and TIS's one-sided cap play with.
-- **LLM implementation details** (the ones that interact with the rest of these notes; see [RLHF with PPO](rlhf_ppo.md) for the full list):
-  - The reference-KL penalty goes into the **reward** using $`k_1`$, computed once from the old log-probs and held fixed (detached) across the epochs on this batch. So PPO has *two different KLs*: old $`\to`$ new (the trust region, enforced by clipping) and new $`\to`$ reference (regularizer, in the reward).
-  - Ratios are computed in log space, $`r_t = \exp(\log \pi_\theta - \log \pi_{\mathrm{old}})`$, for numerical stability.
-  - Advantages come from a critic via GAE, whitened; several epochs of minibatch updates per rollout batch (typically 2–4).
+- **Full loss.** The PPO paper trains on $`L^{\mathrm{CLIP}} - c_1 L^{\mathrm{VF}} + c_2 S[\pi_\theta]`$: the clipped surrogate above, a value-regression loss for the critic (see [GAE](#gae-generalized-advantage-estimation)), and an entropy bonus $`S`$ that keeps the policy from going deterministic too early. OpenAI's RLHF code keeps the first two and drops the entropy bonus (it only logs entropy). LLM recipes fight entropy collapse elsewhere: the KL to the reference, or [DAPO](#dapo)'s clip-higher.
+- **KL early stopping.** Clipping doesn't bound how far the policy moves, so implementations also estimate the old $`\to`$ new KL on the batch and stop the epochs early once it passes a `target_kl`: <div align="center">
+  $`\displaystyle \widehat{\mathrm{KL}} = \mathrm{mean}_t\big(r_t - 1 - \log r_t\big) \approx D_{KL}\big(\pi_{\theta_{\mathrm{old}}} \,\|\, \pi_\theta\big)`$ </div>
+  This is Schulman's $`k_3`$ estimator ([KL Divergence](kl_divergence.md#estimating-kl-schulmans-estimators)) on samples from $`\pi_{\mathrm{old}}`$, so it measures TRPO's mean-KL constraint in the same direction. **TRPO's trust region comes back as a stopping rule.**
+  - Approx KL and *clipfrac* (the fraction of tokens whose ratio got clipped) are the two numbers to watch on any PPO run: a jump in either means the updates got more aggressive.
 
 ### GAE (Generalized Advantage Estimation)
 
@@ -129,8 +131,40 @@ The point of TRPO: in the on-policy setting we know the gradient *direction* but
   The second equality is a telescoping sum (each $`\gamma^{l+1} V(s_{t+l+1})`$ cancels against the next term's $`-\gamma^{l+1} V(s_{t+l+1})`$). Small $`k`$: low variance, high bias. $`k \to \infty`$: the Monte Carlo return minus a baseline, unbiased, high variance.
 - **GAE** is the exponentially weighted average of all $`k`$-step estimators: <div align="center">
   $`\displaystyle \hat A_t^{GAE(\gamma,\lambda)} = (1-\lambda)\big(\hat A_t^{(1)} + \lambda \hat A_t^{(2)} + \lambda^2 \hat A_t^{(3)} + \dots\big) = \sum_{l=0}^{\infty} (\gamma\lambda)^l \delta_{t+l}^V`$ </div>
-- **$`\lambda`$ is the bias-variance knob.** $`\lambda = 0`$ is the TD residual; $`\lambda = 1`$ is Monte Carlo minus baseline. A common setting is $`\lambda = 0.95`$ (with $`\gamma = 1`$ for LLMs, as in [RLHF with PPO](rlhf_ppo.md)). If training is unstable, *decrease* $`\lambda`$ for lower-variance (higher bias) updates.
-- **The critic** is trained by regression $`(V_\phi(s_t) - G_t)^2`$ alongside the policy. For an LLM that's a second model (or value head) with its own activations, gradients, optimizer state and forward/backward compute, which is the cost GRPO removes.
+- **$`\lambda`$ is the bias-variance knob.** $`\lambda = 0`$ is the TD residual; $`\lambda = 1`$ is Monte Carlo minus baseline. A common setting is $`\lambda = 0.95`$ (with $`\gamma = 1`$ for LLMs, see [PPO for LLMs](#ppo-for-llms-the-rlhf-recipe)). If training is unstable, *decrease* $`\lambda`$ for lower-variance (higher bias) updates.
+- **The critic** is trained by regression onto a return target alongside the policy: Monte Carlo $`G_t`$, or the *λ-return* $`\hat R_t = \hat A_t + V_{\phi_{\mathrm{old}}}(s_t)`$ (the GAE advantage plus the baseline it subtracted, with $`V_{\phi_{\mathrm{old}}}`$ the critic before this batch's updates). PPO implementations use the λ-return; [SAO](#sao) decouples the two and trains the critic with $`\lambda = 1`$.
+
+### PPO for LLMs: the RLHF recipe
+
+Source: OpenAI's original RLHF code ([Ziegler et al. 2019](https://arxiv.org/abs/1909.08593), GPT-2 trained on stylistic text continuation), via Hugging Face's line-by-line reproduction, [The N Implementation Details of RLHF with PPO](https://huggingface.co/blog/the_n_implementation_details_of_rlhf_with_ppo). Details specific to that codebase are in [RLHF with PPO](rlhf_ppo.md).
+
+- **Models.** The policy $`\pi_\theta`$ with a value head (the critic $`V_\phi`$), a frozen reference $`\pi_{\mathrm{ref}}`$ (the starting model), and a frozen reward model that reads the prompt + response and is scored at the last token.
+- **One iteration, and the batch vocabulary.**
+  1. *Rollout batch.* Sample responses from the current weights $`\pi_{\mathrm{old}}`$. Store their log-probs, the reference's log-probs, the values and the reward-model scores.
+  2. Turn these into per-token rewards, advantages and value targets (below). They only use rollout-time numbers, so they **stay fixed** for the rest of the iteration.
+  3. Several *epochs* over the rollout batch (typically 2–4; OpenAI used 4). Each epoch shuffles the batch into *minibatches*, one optimizer step per minibatch. Only $`\pi_\theta`$ and $`V_\phi`$ are recomputed, so every step after the first is off-policy, which is what the ratio and the clip handle.
+  4. A minibatch that doesn't fit in memory is split into *microbatches* whose gradients are accumulated (see [Parallelism](../performance/parallelism.md)).
+- **Per-token rewards: how the KL is computed.** For a response $`y_1, \dots, y_T`$ with reward-model score $`R(x, y)`$ and $`\mathrm{kl}_t = \log \pi_{\mathrm{old}}(y_t \mid s_t) - \log \pi_{\mathrm{ref}}(y_t \mid s_t)`$: <div align="center">
+  $`\displaystyle r_t = -\beta\,\mathrm{kl}_t + \mathbb{1}[t = T]\, R(x, y)`$ </div>
+  - $`\mathrm{kl}_t`$ is $`k_1`$ put in the reward: a detached per-token log-ratio, computed once from the rollout log-probs. [KL Divergence](kl_divergence.md#kl-as-a-regularizer-reward-vs-loss-and-why-the-gradient-is-what-matters) shows this gives exactly the reverse-KL gradient, and on later epochs the PPO ratio importance-weights it for free.
+  - PPO has **two different KLs**: old $`\to`$ new (the trust region, enforced by clipping) and new $`\to`$ reference (the regularizer, in the reward).
+  - **The triangle.** With $`\gamma = 1`$, token $`t`$'s reward-to-go is $`R(x, y) - \beta \sum_{t' \ge t} \mathrm{kl}_{t'}`$, so each token pays for its own KL *and every later token's*. Token $`t'`$'s KL shows up in the returns of tokens $`1, \dots, t'`$, a triangular pattern, whereas a sequence-level KL is charged once at the last token ([GRPO](#grpo)).
+- **Advantages and value targets**, in this order. Both whitenings use one mean and std pooled over every (non-padding) token of every response in the minibatch.
+  1. Whiten the rewards *without* shifting the mean (divide by the std, keep the mean).
+  2. [GAE](#gae-generalized-advantage-estimation) with $`\gamma = 1`$, $`\lambda = 0.95`$, using the rollout-time values $`V_{\phi_{\mathrm{old}}}`$.
+  3. Value target: the λ-return $`\hat R_t = \hat A_t + V_{\phi_{\mathrm{old}}}(s_t)`$.
+  4. Whiten the advantages (subtract the mean, divide by the std).
+- **Loss.** The objective is $`L^{\mathrm{CLIP}} - 0.1\,L^{\mathrm{VF}}`$, with $`L^{\mathrm{VF}}`$ the critic's squared error against $`\hat R_t`$: the [full loss](#ppo) with no entropy bonus. Ratios are computed in log space, $`r_t = \exp(\log \pi_\theta - \log \pi_{\mathrm{old}})`$, for numerical stability. The value loss is clipped around $`V_{\phi_{\mathrm{old}}}`$, the critic's predictions saved with the rollout ($`\epsilon = 0.2`$, as for the policy), a trust region for the critic: <div align="center">
+  $`\displaystyle L^{\mathrm{VF}} = \tfrac12 \max\Big(\big(V_\phi(s_t) - \hat R_t\big)^2,\ \big(V_{\mathrm{clip}} - \hat R_t\big)^2\Big), \qquad V_{\mathrm{clip}} = V_{\phi_{\mathrm{old}}}(s_t) + \mathrm{clip}\big(V_\phi(s_t) - V_{\phi_{\mathrm{old}}}(s_t),\, -\epsilon,\, \epsilon\big)`$ </div>
+  - $`V_\phi(s_t)`$: the critic's current prediction, recomputed at every minibatch step.
+  - $`V_{\phi_{\mathrm{old}}}(s_t)`$: its prediction saved at rollout time, fixed for the iteration.
+  - $`\hat R_t`$: the value target (the λ-return from step 3 above).
+  - $`V_{\mathrm{clip}}`$: the current prediction clamped to within $`\epsilon`$ of the saved one.
+
+  Once $`V_\phi`$ has moved more than $`\epsilon`$ toward the target, the clipped term wins the max and has zero gradient, so the critic stops being pulled. Moving the wrong way is never clipped. The max plays the role of the policy objective's min.
+- **The trainer must reproduce the sampler's log-probs.** On the first minibatch $`\pi_\theta = \pi_{\mathrm{old}}`$, so every ratio should be exactly 1. Two things to be careful of:
+  - Divide the logits by the sampling temperature, as OpenAI's code does. When the HF reproducers removed this, the KL rose faster than expected and performance dropped.
+  - Turn dropout off, as OpenAI does for policy training. With it on, the log-probs are noisy.
 
 ## GRPO
 
@@ -142,10 +176,10 @@ The point of TRPO: in the on-policy setting we know the gradient *direction* but
   $`\displaystyle J(\theta) = \frac{1}{G}\sum_{i=1}^{G} \frac{1}{|y_i|}\sum_{t=1}^{|y_i|} \Big(\min\big(r_{i,t}(\theta)\hat A_{i,t},\; \mathrm{clip}(r_{i,t}(\theta), 1-\epsilon, 1+\epsilon)\hat A_{i,t}\big) - \beta\, \mathbb{D}_{KL}[\pi_\theta \,\|\, \pi_{\mathrm{ref}}]\Big), \qquad r_{i,t}(\theta) = \frac{\pi_\theta(y_{i,t} \mid x, y_{i,<t})}{\pi_{\mathrm{old}}(y_{i,t} \mid x, y_{i,<t})}`$ </div>
   with the KL term estimated per token by Schulman's $`k_3`$: <div align="center">
   $`\displaystyle \mathbb{D}_{KL}[\pi_\theta \,\|\, \pi_{\mathrm{ref}}] = \frac{\pi_{\mathrm{ref}}(y_{i,t} \mid \cdot)}{\pi_\theta(y_{i,t} \mid \cdot)} - \log \frac{\pi_{\mathrm{ref}}(y_{i,t} \mid \cdot)}{\pi_\theta(y_{i,t} \mid \cdot)} - 1`$ </div>
-- **KL in the loss, not the reward.** This another difference with PPO. In PPO the $`k_1`$ penalty is folded into the reward, computed once with the old log-probs and detached. In GRPO the $`k_3`$ term sits in the differentiable loss, is recomputed at every update, and gradients flow through it. The authors chose $`k_3`$ because it is non-negative for every sample and lower-variance than $`k_1`$ when the two policies are close. *
+- **KL in the loss, not the reward.** This another difference with PPO. In PPO the $`k_1`$ penalty is folded into the reward, computed once with the old log-probs and detached ([PPO for LLMs](#ppo-for-llms-the-rlhf-recipe)). In GRPO the $`k_3`$ term sits in the differentiable loss, is recomputed at every update, and gradients flow through it. The authors chose $`k_3`$ because it is non-negative for every sample and lower-variance than $`k_1`$ when the two policies are close. *
 - **But it turns out that $`k_3`$ as a loss is not principled**. Its gradient is a first-order approximation of the true reverse-KL gradient, biased and asymmetric in the tails; the principled choices are $`k_1`$ in the reward or $`k_2`$ as a loss. Worked out in [KL Divergence](kl_divergence.md).
   - The original objective has a second gap: the importance ratio multiplies only the advantage term, so with more than one gradient step per rollout batch, the KL head is off-policy and uncorrected (moot for DeepSeekMath itself, which did a single update per batch). DeepSeek fixed both in [V3.2](https://arxiv.org/abs/2512.02556) (eq. 7) by multiplying the $`k_3`$ term by $`\pi_\theta/\pi_{\mathrm{old}}`$. This change also repairs the gradient, because $`\nabla_\theta(\rho\,k_3) = \rho\,(-\log\delta)\,\nabla_\theta\log\pi_\theta`$: the ratio's score term contributes $`k_3`$, the direct term contributes $`1-\delta`$, and they sum to $`k_1`$ (proof in [KL Divergence](kl_divergence.md)). TRL's GRPOTrainer does this by default now (`use_bias_correction_kl`); verl's `k3+` reaches the same gradient with a straight-through $`k_2`$.
-- **Where to apply the KL, sequence vs triangle.** If KL is applied as a *reward*, GRPO's bandit view would put the full-response KL at the last token, whereas the PPO-RLHF implementation adds a per-token KL that propagates backward through reward-to-go in a triangular pattern (see [RLHF with PPO](rlhf_ppo.md)). Both are valid gradients. It does seem odd to me that the current state (token) is penalized for future deviations though, although one can argue that it sets it on that path.  
+- **Where to apply the KL, sequence vs triangle.** If KL is applied as a *reward*, GRPO's bandit view would put the full-response KL at the last token, whereas the PPO-RLHF implementation adds a per-token KL that propagates backward through reward-to-go in a triangular pattern (see [the triangle](#ppo-for-llms-the-rlhf-recipe)). Both are valid gradients. It does seem odd to me that the current state (token) is penalized for future deviations though, although one can argue that it sets it on that path.  
 - **Relation to RLOO.** Mean-centering within the group is the leave-one-out baseline up to a factor $`(G-1)/G`$, so it's unbiased in direction. Dividing by the group std does not come out of any derivation; it's a *biased* reweighting across prompts (see [Dr. GRPO](#dr-grpo)).
 - **Process rewards.** Most implementations use outcome rewards, but GRPO supports process rewards with two changes: 
   - Normalize using the mean and std of *all* process rewards in the group (several per trajectory); 
@@ -389,5 +423,5 @@ Each choice is explained below the table, in the same order.
 
 ## Code
 
-- [Coding PPO from scratch with PyTorch (4-part series)](https://medium.com/analytics-vidhya/coding-ppo-from-scratch-with-pytorch-part-1-4-613dfc1b14c8)
-- `code.ipynb` in this folder has basic PPO code.
+- [Coding PPO from scratch with PyTorch (4-part series)](https://medium.com/analytics-vidhya/coding-ppo-from-scratch-with-pytorch-part-1-4-613dfc1b14c8): a minimal actor-critic PPO for continuous control (Pendulum). Part 4 adds the standard tricks: minibatches, learning-rate annealing, an entropy bonus, gradient clipping, KL early stopping and GAE.
+- `code.ipynb` in this folder has value iteration, Q-learning and REINFORCE (CartPole). No PPO yet.

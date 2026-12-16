@@ -1,6 +1,6 @@
 # RL Fundamentals
 
-Classic RL: MDPs, value functions, Q-learning, DQN. For policy-gradient methods (REINFORCE, VPG, TRPO, PPO, GRPO and variants) see [RL notes](../../../llms/rl/notes.md); for the RLHF pipeline see [RLHF with PPO](../../../llms/rl/rlhf_ppo.md).
+Classic RL: MDPs, value functions, Q-learning, DQN. For policy-gradient methods (REINFORCE, VPG, TRPO, PPO, GRPO and variants) see [RL notes](../../../llms/rl/notes.md); for PPO on LLMs (RLHF) see [PPO for LLMs](../../../llms/rl/notes.md#ppo-for-llms-the-rlhf-recipe).
 
 - Reinforcement learning is a framework for solving control tasks (also called decision problems) by building agents that learn from the environment by interacting with it through trial and error and receiving rewards (positive or negative) as unique feedback.
 - Definitions

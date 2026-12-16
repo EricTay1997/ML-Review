@@ -33,30 +33,13 @@ Things already read that still need to be written up as notes in `llms/`, ordere
 
 ## post_training/
 
-*Scope: what loss on what data — SFT, distillation family, preference optimization, reward modeling. KL estimators (k1/k2/k3) stay canonical in [rl/kl_divergence.md](rl/kl_divergence.md).*
+*Scope: what loss on what data — SFT, distillation family, preference optimization, inference-time scaling. KL estimators (k1/k2/k3) stay canonical in [rl/kl_divergence.md](rl/kl_divergence.md).*
 
 - [ ] [LoRA Without Regret (Thinking Machines)](https://thinkingmachines.ai/blog/lora/) → PEFT section of [notes.md](post_training/notes.md)
 - [ ] [On-Policy Distillation (Thinking Machines)](https://thinkingmachines.ai/blog/on-policy-distillation/) → write the OPD stub in [notes.md](post_training/notes.md)
-- [ ] OPD variants: OPSD, g-OPD, v-OPD → same section
+- [ ] OPD variants: g-OPD, OPSD → same section
 - [ ] [SFT, RL, and On-Policy Distillation Through a Distributional Lens (nrehiew)](https://nrehiew.github.io/blog/sft_rl_opd/) — how each objective reshapes the distribution / forgetting (cross-ref optimization/ RL's Razor)
 - [ ] [RL's Razor: Why Online RL Forgets Less (arXiv 2509.04259)](https://arxiv.org/pdf/2509.04259) — RL implicitly favors KL-minimal solutions (bridges to rl/ and post_training/)
-- [ ] [OPSD](https://arxiv.org/pdf/2601.18734)
 - [ ] Deepen RLHF/DPO sections; add k2 = ½(log r)² alongside k1/k3 in [rl/kl_divergence.md](rl/kl_divergence.md)
-- [ ] Check DeepSeek V3's reward pipeline for general (non-reasoning) data → §Reward Modeling in [notes.md](post_training/notes.md)
 - [ ] *(to read)* [LIMA (arXiv 2305.11206)](https://arxiv.org/abs/2305.11206) — SFT data quality over quantity → SFT section
 - [ ] *(to read)* [Tülu 3 (arXiv 2411.15124)](https://arxiv.org/abs/2411.15124) — the open end-to-end post-training recipe; origin of "RLVR" as a named stage → recipe overview + cross-ref rl/
-
-## rl/
-
-*Scope: learning from your own samples — policy-gradient machinery, KL estimation, async/staleness infrastructure, verifiers.*
-
-- [ ] [Coding PPO from scratch, parts 1–4 (Medium)](https://medium.com/analytics-vidhya/coding-ppo-from-scratch-with-pytorch-part-1-4-613dfc1b14c8) → [notes.md](rl/notes.md) / `code.ipynb`
-- [ ] [The N Implementation Details of RLHF with PPO (HF)](https://huggingface.co/blog/the_n_implementation_details_of_rlhf_with_ppo) — resolve the "(verify against source)" items in [rlhf_ppo.md](rl/rlhf_ppo.md)
-- [ ] *(to read)* [Let's Verify Step by Step (arXiv 2305.20050)](https://arxiv.org/abs/2305.20050) — PRMs, outcome vs process supervision → [reasoning.md](rl/reasoning.md)
-
-
-## evals/
-
-- [ ] [LLM evaluation: 4 approaches (Raschka)](https://magazine.sebastianraschka.com/p/llm-evaluation-4-approaches) → expand [llm_evals.md](evals/llm_evals.md)
-- [ ] DeepSeekMath V2 meta-verifiers, from the evals angle → [llm_evals.md](evals/llm_evals.md) (section moved from rl/reasoning.md 2026-07-28)
-- [ ] Model-report eval sections: Kimi K3 report, Cursor Composer 2, GLM 5.2 → [llm_evals.md](evals/llm_evals.md)

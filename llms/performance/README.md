@@ -10,5 +10,3 @@
 | [python_concurrency.md](python_concurrency.md) | OS basics, threading vs multiprocessing vs asyncio |
 
 Notebooks: `01_single_processor.ipynb`, `02_data_parallelism.ipynb`, `03_pipeline_parallelism.ipynb` (JAX, from Lippe's UvA tutorials), `bloom_tensorrt_llm.ipynb` (TensorRT-LLM serving), `python_concurrency.ipynb`. Supporting modules: `utils.py`, `single_gpu.py`, `data_parallel.py`, `pipeline_parallel.py`.
-
-Write-up backlog: see [TODO.md](../TODO.md#performance).

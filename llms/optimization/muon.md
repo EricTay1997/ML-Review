@@ -63,7 +63,7 @@ Muon (**M**oment**U**m **O**rthogonalized by **N**ewton–Schulz) is an optimiza
   - $`T`$ steps (typically 5) → at most $`6Tnm^2`$ on top of SGD.
 - A forward + backward pass through the same linear layer costs $`6nmB`$, with $`B`$ the tokens through it per step. So <div align="center">
   $`\displaystyle \text{overhead} \;\le\; \frac{6Tnm^2}{6nmB} \;=\; \frac{Tm}{B}`$ </div>
-  - NanoGPT speedrun (a GPT-2-small-sized race, [§Evidence](#evidence)): $`m = 768`$, $`B = 524{,}288`$ → $`5\cdot768/524288 \approx 0.7\%`$
+  - NanoGPT speedrun (a GPT-2-small-sized race, see the post's [§Results](https://kellerjordan.github.io/posts/muon/#results)): $`m = 768`$, $`B = 524{,}288`$ → $`5\cdot768/524288 \approx 0.7\%`$
   - [Llama 3](https://arxiv.org/abs/2407.21783) 405B: $`m = 16384`$, $`B \approx 16`$M → $`\approx 0.5\%`$
   - **Under 1% at both ends, because NS runs once per step while the layer's matmuls run once per token** — the overhead falls as the batch grows.
 - That's FLOPs, not wallclock. Muon is still slower per step than AdamW, and NS needs each full matrix, which sharded training (see [Parallelism](../performance/parallelism.md)) splits across GPUs.
