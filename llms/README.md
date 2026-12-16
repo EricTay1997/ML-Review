@@ -11,7 +11,6 @@ Current, actively-growing notes on the modern LLM stack. The write-up backlog (r
 | [rl/](rl/) | Policy gradients (Spinning Up), KL divergence in practice, RLHF-with-PPO implementation details, GRPO + variants, verification & test-time compute |
 | [evals/](evals/) | The four LLM-eval approaches; eval governance and statistics |
 | [agents/](agents/) | Agent harnesses: loop, tools/MCP, context management, sandboxing (stub) |
-| [computer_use/](computer_use/) | CUA training data, benchmarks (Online-Mind2Web, OSWorld...), external harnesses & action spaces (stub) |
 | [performance/](performance/) | Training perf, parallelism, inference/serving (vLLM), GPUs, TPUs & rooflines |
 | [misc/](misc/) | To be categorized |
 

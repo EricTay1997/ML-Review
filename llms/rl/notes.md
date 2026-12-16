@@ -151,7 +151,7 @@ The point of TRPO: in the on-policy setting we know the gradient *direction* but
   - Normalize using the mean and std of *all* process rewards in the group (several per trajectory); 
   - Each token's advantage is the sum of normalized rewards of the *following* steps, i.e. a reward-to-go. Advantages then vary with position rather than being constant across the response.
 
-## Long-context: back to the critic
+## Long-context: back to the critic (PPO)
 
 GRPO dropped the critic due to complexity. For long-horizon agentic rollouts, needing a group tends to have issues too:
 
@@ -263,7 +263,7 @@ Source: [DAPO](https://arxiv.org/abs/2503.14476). Vanilla GRPO on long reasoning
 - **Asymmetric clipping ("clip-higher"), $`\epsilon_{\mathrm{low}} = 0.2,\ \epsilon_{\mathrm{high}} = 0.28`$.** With symmetric $`\epsilon = 0.2`$, a token at $`\pi_{\mathrm{old}} = 0.01`$ can only rise to $`0.012`$ before it's clipped, while a token at $`0.9`$ can rise to $`1.08`$. The upper clip therefore "disproportionately" throttles *low-probability* tokens from increasing, which is exactly where exploration happens, hence entropy collapse. Raising the upper bound frees the up-moves; the lower bound stays tight so negative advantages can't crush tokens to zero.
 - **Dynamic sampling.** Groups where all $`G`$ answers are correct or all wrong have zero advantage and contribute no gradient, and their share grows as the model improves. Keep sampling prompts until the batch is full of groups with mixed outcomes (the constraint above).
 - **"Token-level" loss: one mean over every token in the prompt's group.** GRPO averages per sequence then per group ($`\frac1G \sum_i \frac{1}{|o_i|}\sum_t`$), so every *sample* has equal weight and tokens in long responses count less. For a positive advantage, shorter responses get a larger per-token push (prefer short correct answers); for a negative advantage, longer responses get a *smaller* per-token penalty (wrong answers drift longer). DAPO instead averages over all tokens in the prompt group ($`\frac{1}{\sum_i |o_i|}\sum_i\sum_t`$): long correct responses aren't under-rewarded, and long rambling ones aren't under-penalized.
-  - **Naming trap.** DAPO calls this *token-level*. [ScaleRL](https://arxiv.org/pdf/2510.13786) calls the same equation *prompt average*, since the $`1/\sum_i|o_i|`$ sits inside the per-prompt expectation and every prompt ends up weighted equally, and reserves *token average* for one mean over every token in the whole batch. With $`P`$ prompts per batch and $`T_p = \sum_i |o_i|`$ for prompt $`p`$, the per-token weight is $`1/(P\,T_p)`$ vs $`1/\sum_p T_p`$. The two agree within a prompt and differ only in how prompts are weighted against each other: token average up-weights prompts whose responses run long. The DAPO code uses verl's `loss_agg_mode="token-mean"`, which is the mean over the whole mini-batch, so **DAPO as written is prompt average and DAPO as run is token average**. ScaleRL's ablation finds prompt average reaches the highest asymptotic reward.
+  - **Naming trap.** DAPO calls this *token-level*. [ScaleRL](https://arxiv.org/pdf/2510.13786) calls the same equation *prompt average*, since the $`1/\sum_i|o_i|`$ sits inside the per-prompt expectation and every prompt ends up weighted equally, and reserves *token average* for one mean over every token in the whole batch. With $`P`$ prompts per batch and $`T_p = \sum_i |o_i|`$ for prompt $`p`$, the per-token weight is $`1/(P\,T_p)`$ vs $`1/\sum_p T_p`$. The two agree within a prompt and differ only in how prompts are weighted against each other: token average up-weights prompts whose responses run long. The DAPO code uses verl's `loss_agg_mode="token-mean"`, which is the mean over the whole mini-batch, so **DAPO as written is prompt average and DAPO as run is token average**. In [ScaleRL's ablation](#ablations-scalerl), prompt average and token average reach the same ceiling, but prompt average gets there faster.
 - **Length-based reward shaping.** Truncated responses get a noisy reward (the answer may have been about to appear). DAPO first masks the loss of truncated samples, then adds a soft over-length penalty: zero up to $`L_{\max} - L_{\mathrm{cache}}`$, decreasing linearly to $`-1`$ at $`L_{\max}`$.
 - **No KL loss.** Reasoning RL has verifiable rewards (vs RLHF reward model) so it's "safer" to diverge.
 
@@ -275,6 +275,7 @@ The asymmetric-clipping idea generalizes: every method here reshapes the IS weig
 - Instead, **Truncated Importance Sampling (TIS)** ([Yao et al.](https://fengyao.notion.site/off-policy-rl)) and **CISPO** ([MiniMax-M1](https://arxiv.org/abs/2506.13585)) keeps every token in the loss by moving the ratio outside the gradient path: <div align="center">
   $`\displaystyle \mathcal{J}_{\mathrm{CISPO}}(\theta) = \frac{1}{\sum_i |o_i|}\sum_{i=1}^{G}\sum_{t=1}^{|o_i|} \mathrm{sg}\!\Big[\mathrm{clip}\big(r_{i,t}(\theta), 1-\epsilon_{\mathrm{low}}, 1+\epsilon_{\mathrm{high}}\big)\Big]\, \hat A_{i,t}\, \log \pi_\theta(o_{i,t} \mid q, o_{i,<t})`$ </div>
   - The clip caps how much a token can contribute, instead of removing its contribution.
+  - TIS as proposed keeps PPO's clip and multiplies the loss by a separate truncated weight for sampler/trainer mismatch only, so it matches CISPO only on a REINFORCE loss.
   - This is a "less aggressive" version of the PPO clip 
 - **Masking** is the aggressive version: drop the sample entirely when the ratio leaves a window. <div align="center">
   $`\displaystyle r_{\mathrm{MIS}} = \begin{cases} r, & r_{\mathrm{low}} \le r \le r_{\mathrm{high}} \\ 0, & \text{otherwise} \end{cases} \qquad r \in \{\rho(\tau, i)\ (\text{token}),\; w(\tau)\ (\text{sequence}),\; w(\tau)^{1/|\tau|}\ (\text{geometric})\}`$ </div>
@@ -323,9 +324,68 @@ Source: [Understanding R1-Zero-like training](https://arxiv.org/abs/2503.20783).
   $`\displaystyle \begin{aligned} \frac{G}{G-1}\tilde A_{i,t} &= \frac{G}{G-1}R(x, y_i) - \frac{1}{G-1}\sum_{j=1}^{G} R(x, y_j) \\ &= \frac{G}{G-1}R(x, y_i) - \frac{1}{G-1}R(x, y_i) - \frac{1}{G-1}\sum_{j \ne i} R(x, y_j) \\ &= R(x, y_i) - \frac{1}{G-1}\sum_{j \ne i} R(x, y_j) = \hat A^{\mathrm{RLOO}}_{i,t} \end{aligned}`$ </div>
   The constant $`\frac{G-1}{G}`$ is absorbable into the learning rate, so mean-centered GRPO (i.e. Dr. GRPO's advantage) and [RLOO](#rloo-reinforce-leave-one-out) have identical dynamics, and both are unbiased policy gradients. The std division is the only thing separating GRPO from that.
 
-  ### Ablations
+## Ablations (ScaleRL)
 
-  The [ScaleRL](https://arxiv.org/pdf/2510.13786) paper has interesting ablations that looks into the choice of IS, advantage normalization, loss aggregation, etc. 
+Source: [The Art of Scaling Reinforcement Learning Compute for LLMs](https://arxiv.org/abs/2510.13786) (Khatri et al., Meta).Most runs train an 8B dense model on math (53K prompts, reward ±1); a few use a 17B×16 MoE (Llama 4 Scout).
+
+- **Scaling curve.** Each run's validation pass rate $`R_C`$ is fit against training compute $`C`$ (GPU-hours): <div align="center">
+  $`\displaystyle R_C - R_0 = \frac{A - R_0}{1 + (C_{\mathrm{mid}}/C)^B}`$ </div>
+  - $`R_0`$ is the pass rate at the start.
+  - $`A`$ is the **ceiling**: the pass rate the run converges to.
+  - $`B`$ and $`C_{\mathrm{mid}}`$ measure **efficiency**. $`B`$ is how steeply the curve rises, and $`C_{\mathrm{mid}}`$ is the compute needed to get halfway to $`A`$.
+  - Compare $`A`$ first. Seed-to-seed noise on $`A`$ is about ±0.02. A run with a high $`B`$ but a low $`A`$ just plateaus early.
+- **Two kinds of ablation.**
+  - *Forward:* start from a baseline and change one thing. The baseline is GRPO without the KL term, plus DAPO's clip-higher ($`A`$ = 0.52). 
+  - *Leave-one-out (LOO):* start from the final recipe and revert one thing.  All variants reach about the same $`A`$, so $`B`$ is refit with $`A`$ fixed at 0.605.
+  - The full recipe scores $`B`$ = 2.01 in LOO. A lower $`B`$ means the removed piece was helping.
+- **Takeaway: most choices change efficiency, not the ceiling.** The ones that move $`A`$ are the loss, the LM head precision, too much staleness, batch size, generation length and model size.
+
+Each choice is explained below the table, in the same order.
+
+| Choice | Winner | Forward $`A`$ (alternatives) | LOO $`B`$ without it | See |
+|---|---|---|---|---|
+| Sync vs async | async (PipelineRL) | 0.52 for both, but async is much faster | 1.89 | [Async RL](#async-rl-and-staleness) |
+| Max staleness | 4–8 steps | 0.52 (12 steps: 0.49) | — | [Policy-lag sweep](#token-level-vs-sequence-level-importance-sampling-bias-variance-tradeoff) |
+| Loss | CISPO | 0.595 (GSPO: 0.59, DAPO: 0.52) | 1.83 (with DAPO) | [Reshaping the IS weight](#reshaping-the-importance-weight-clipping-vs-truncation-vs-masking) |
+| LM head precision | FP32 | 0.61 (default: 0.52) | 1.97 | [Mismatch](#trpos-point-restated-for-llms) |
+| Loss aggregation | prompt average | 0.535 (token average: 0.535, sample average: 0.52) | 1.84 (with sample average) | [Naming trap](#dapo) |
+| Advantage normalization | batch-level std | 0.53 (none: 0.525, per-prompt: 0.52) | 1.82 (with per-prompt) | [Dr. GRPO](#dr-grpo) |
+| Zero-variance prompts | drop | 0.54 (keep: 0.52) | 1.69 | [Dynamic sampling](#dapo) |
+| Solved prompts | stop resampling | 0.535 (keep: 0.52) | 1.62 | below |
+| Length control | interruptions | — | 1.75 (with length penalty) | [Length shaping](#dapo) |
+
+- **Sync vs async.**
+  - *Synchronous (PPO-style):* generate a batch, take $`k`$ gradient steps on minibatches of it, then generate again. Generators sit idle while the trainer works, and vice versa. Steps 2 to $`k`$ are off-policy because they reuse the batch ([case 1](#trpos-point-restated-for-llms)).
+  - *Asynchronous ([PipelineRL](https://huggingface.co/blog/ServiceNow/pipelinerl)):* generators run nonstop and switch to new weights mid-response, keeping the old KV cache. The trainer waits if it gets $`k`$ steps ahead. Samples are off-policy because they're stale (case 3).
+  - Both reach the same ceiling, but async gets there much faster because no GPUs sit idle.
+- **Max staleness.** For PipelineRL, $`k`$ = 4 and $`k`$ = 8 work equally well. At $`k`$ = 12 the ceiling drops, consistent with the [policy-lag sweep](#token-level-vs-sequence-level-importance-sampling-bias-variance-tradeoff).
+- **Loss.**
+  - With PPO-style clipping, the upper clip $`\epsilon_{\mathrm{high}}`$ moves the ceiling, and it's sensitive: 0.26 gives $`A`$ = 0.53, while 0.27 gives 0.48.
+  - CISPO is insensitive to its cap: 4, 5 and 8 all give $`A`$ ≈ 0.59.
+  - CISPO is REINFORCE with a truncated, detached IS weight, $`\mathrm{sg}[\min(r_{i,t}, \epsilon_{\max})]`$: the truncation case in [Reshaping the IS weight](#reshaping-the-importance-weight-clipping-vs-truncation-vs-masking). ScaleRL caps the ratio at 4–8 with no lower bound.
+  - GSPO also beat DAPO, but it diverged mid-run several times. On the MoE, restarting from a checkpoint didn't fix it.
+- **LM head precision.** Compute the LM head (the final projection from hidden states to vocabulary logits) in FP32 instead of BF16, on both the sampler and the trainer. Most of the [sampler/trainer mismatch](#trpos-point-restated-for-llms) comes from the logits.
+  - This is the largest single gain in the forward ablations.
+  - With CISPO on the 8B it barely matters, but it still helps on the MoE.
+  - Truncation may tolerate mismatch better than clipping?
+- **Loss aggregation.** Prompt average and token average reach the same ceiling, but prompt average gets there faster. Sample average (GRPO's) is the worst. The three are defined in the [naming trap](#dapo).
+- **Advantage normalization.** All three options are within noise.
+  - Per-prompt (GRPO) divides each prompt's advantages by its own std, which boosts nearly solved or nearly impossible prompts (the [difficulty bias](#dr-grpo)).
+  - Batch-level divides every advantage by the same number, so it rescales the whole update without reweighting prompts, and the direction matches Dr. GRPO's.
+- **Zero-variance prompts.** These are prompts whose responses are all correct or all wrong, so every advantage is zero.
+  - ScaleRL drops them from the loss. DAPO's dynamic sampling instead resamples new prompts to refill the batch.
+- **Solved prompts.** Once a prompt's historical pass rate reaches 0.9, it is never sampled again. The paper calls this *No-Positive-Resampling*.
+  - In LOO, removing it hurts efficiency the most.
+- **Length control.** An *interruption* appends `Okay, time is up. Let me stop thinking and formulate a final answer now. </think>` at a random point between 10k and 12k tokens, which forces the model to answer.
+  - The alternative is DAPO's [length penalty](#dapo), which is less efficient.
+  - A training tip can be to monitor the truncation rate. Runs with 10–15% truncated responses degraded and never recovered. ScaleRL stays under 5%.
+- **Scaling knobs.**
+  - A bigger batch (768 → 2048 responses) and longer generations (14k → 32k tokens) both raise $`A`$ from 0.61 to 0.645. Both also need ~4× the compute to get halfway there.
+  - Small batches stall on AIME, even while in-distribution validation keeps improving.
+  - Generations per prompt doesn't matter at a fixed batch size (8 to 32 tested).
+  - Entropy doesn't predict performance. Batch 768 and batch 2048 have the same entropy curve but very different downstream scores.
+  - The MoE reaches $`A`$ = 0.71. It beats the 8B's final score with 1/6 of the compute.
+- **Combined recipe (ScaleRL).** All the winners together reach $`A`$ = 0.61. That ties MiniMax-M1's recipe but gets there faster, and beats Magistral (0.535), DAPO (0.515) and GRPO (0.49).
 
 ## Code
 

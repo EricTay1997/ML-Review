@@ -52,7 +52,6 @@ Things already read that still need to be written up as notes in `llms/`, ordere
 
 - [ ] [Coding PPO from scratch, parts 1–4 (Medium)](https://medium.com/analytics-vidhya/coding-ppo-from-scratch-with-pytorch-part-1-4-613dfc1b14c8) → [notes.md](rl/notes.md) / `code.ipynb`
 - [ ] [The N Implementation Details of RLHF with PPO (HF)](https://huggingface.co/blog/the_n_implementation_details_of_rlhf_with_ppo) — resolve the "(verify against source)" items in [rlhf_ppo.md](rl/rlhf_ppo.md)
-- [ ] [ScaleRL](https://arxiv.org/pdf/2510.13786)
 - [ ] *(to read)* [Let's Verify Step by Step (arXiv 2305.20050)](https://arxiv.org/abs/2305.20050) — PRMs, outcome vs process supervision → [reasoning.md](rl/reasoning.md)
 
 
@@ -61,12 +60,3 @@ Things already read that still need to be written up as notes in `llms/`, ordere
 - [ ] [LLM evaluation: 4 approaches (Raschka)](https://magazine.sebastianraschka.com/p/llm-evaluation-4-approaches) → expand [llm_evals.md](evals/llm_evals.md)
 - [ ] DeepSeekMath V2 meta-verifiers, from the evals angle → [llm_evals.md](evals/llm_evals.md) (section moved from rl/reasoning.md 2026-07-28)
 - [ ] Model-report eval sections: Kimi K3 report, Cursor Composer 2, GLM 5.2 → [llm_evals.md](evals/llm_evals.md)
-
-## computer_use/
-
-- [ ] [CUA-Gym (arXiv 2605.25624)](https://arxiv.org/pdf/2605.25624) → data section of [notes.md](computer_use/notes.md)
-- [ ] Benchmarks: Online-Mind2Web, Weave Bench, OSWorld, OSWorld-V2 → [notes.md](computer_use/notes.md)
-- [ ] External harnesses + action spaces: Anthropic, OpenAI, Gemini, Muse Spark, Yutori, Compaction → [notes.md](computer_use/notes.md)
-- [ ] *(to read)* UI grounding: [UGround (arXiv 2410.05243)](https://arxiv.org/abs/2410.05243), [OS-Atlas (arXiv 2410.23218)](https://arxiv.org/abs/2410.23218); [Set-of-Marks prompting (arXiv 2310.11441)](https://arxiv.org/abs/2310.11441)
-- [ ] *(to read)* [UI-TARS (arXiv 2501.12326)](https://arxiv.org/abs/2501.12326); [WebArena (arXiv 2307.13854)](https://arxiv.org/abs/2307.13854) — the pre-OSWorld canon
-- BrowseComp

@@ -13,7 +13,6 @@ Current, actively-growing notes on the modern LLM stack — new knowledge lands 
 [rl](llms/rl/) ·
 [evals](llms/evals/) ·
 [agents](llms/agents/) ·
-[computer_use](llms/computer_use/) ·
 [performance](llms/performance/) ·
 [misc](llms/misc/)
 

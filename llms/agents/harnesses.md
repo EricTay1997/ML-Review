@@ -69,5 +69,3 @@ Source: [OpenCode](https://github.com/anomalyco/opencode) (`packages/opencode/sr
     - CLI: individual CLIs do OAuth fine (`gh auth login` — scoped, revocable), but the credentials end up ambient in the same shell the model runs commands in (`gh auth token`, `env`, config files), and every CLI's login dance is bespoke and interactive — no harness can drive them uniformly, and per-machine credential state doesn't exist on shell-less or ephemeral surfaces
     - MCP: "needs auth" is a _protocol event_ — a 401 pointing at the authorization server — handled by one client code path for every server that will ever exist; the harness runs the browser OAuth flow once, then holds/refreshes tokens and attaches them at the HTTP layer, outside the model's expressible actions, with no per-machine state required
 - [The MCP blog](https://blog.modelcontextprotocol.io/) has more details.
-
-Related: [Computer Use](../computer_use/notes.md) for harnesses with GUI action spaces.
