@@ -194,6 +194,16 @@ Qwen3-Next; analyzing just the SSM part — replace softmax-over-history with a 
       - Loss scaling may be needed because `float16` may induce underflow/overflow issues
       - `bfloat16` has a larger range but lower precision, and is an alternative to avoid loss scaling
     - This reduces both memory and compute costs
+    - Thinking Machines provides some guidelines for [E2E 4-bit training](https://thinkingmachines.ai/blog/end-to-end-4-bit-training/):
+      - NVFP4 precision in the expert layers for forward passes
+      - MXFP8 precision for backward passes with re-quantization and stochastic rounding, techniques for reducing gradient bias
+      - Quantization techniques for accelerating GPU communications due to MOE-related bottlenecks
+    - Humans& also shares some tips for [NVFP4 RL](https://humansand.ai/blog/nvfp4-rl): 
+      - Unlike pretraining, the RL policy gradient is already noisy, so quantization error must be small, not just unbiased (stochastic rounding isn't enough); any trainer–sampler quantization mismatch also adds to off-policyness
+      - NVFP4 forward in the MoE layers only (~97% of params in DeepSeek-V3), BF16 backward, with per-token activation scales instead of one per tensor (otherwise a token's quantization depends on the rest of the batch, and future tokens leak into past ones)
+      - Dequantized backward: run the BF16 backward on the dequantized forward tensors, so we differentiate the function we actually evaluated → far fewer grad-norm spikes
+      - Four-over-six (4/6): FP4 can only represent 0, ±0.5, ±1, ±1.5, ±2, ±3, ±4, ±6, so per 16-value block, scale the max to 4 instead of 6 whenever that lowers error (avoids the coarse 4→6 gap); applied to weights too, bit-exact across trainer and sampler
+      - BF16 for the last ~15% of layers and the shared expert (active for every token)
   - Quantization
     - We represent the weights and activations with lower-precision data types
     - Quantization-aware Training (QAT) is a way of training that simulates quantization whilst training

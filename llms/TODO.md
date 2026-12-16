@@ -74,12 +74,4 @@ Things already read that still need to be written up as notes in `llms/`, ordere
 - [ ] External harnesses + action spaces: Anthropic, OpenAI, Gemini, Muse Spark, Yutori, Compaction → [notes.md](computer_use/notes.md)
 - [ ] *(to read)* UI grounding: [UGround (arXiv 2410.05243)](https://arxiv.org/abs/2410.05243), [OS-Atlas (arXiv 2410.23218)](https://arxiv.org/abs/2410.23218); [Set-of-Marks prompting (arXiv 2310.11441)](https://arxiv.org/abs/2310.11441)
 - [ ] *(to read)* [UI-TARS (arXiv 2501.12326)](https://arxiv.org/abs/2501.12326); [WebArena (arXiv 2307.13854)](https://arxiv.org/abs/2307.13854) — the pre-OSWorld canon
-
-## performance/
-
-- [ ] [How To Scale Your Model (JAX scaling book)](https://jax-ml.github.io/scaling-book/index) — Ch 7-12
-- [ ] *(to read)* [The Ultra-Scale Playbook (HuggingFace)](https://huggingface.co/spaces/nanotron/ultrascale-playbook) — GPU/PyTorch complement to the JAX scaling book; covers Megatron-style parallelism (subsumes the earlier "Megatron notes" item) → [parallelism.md](performance/parallelism.md) + [basics.md](performance/basics.md)
-- [ ] *(to read)* [ZeRO (arXiv 1910.02054)](https://arxiv.org/abs/1910.02054) — FSDP's ancestor, currently uncited in [parallelism.md](performance/parallelism.md)
-- [ ] *(to read)* [Ring Attention (arXiv 2310.01889)](https://arxiv.org/abs/2310.01889) — sequence/context parallelism, an entirely missing parallelism axis
-- [ ] *(to read)* Expert parallelism for MoE (DeepSeek-V3 report, [arXiv 2412.19437](https://arxiv.org/abs/2412.19437) §infra; incl. its FP8 training recipe) → [parallelism.md](performance/parallelism.md) / [basics.md](performance/basics.md)
-- [ ] *(to read)* Inference quantization: [AWQ (arXiv 2306.00978)](https://arxiv.org/abs/2306.00978), [GPTQ (arXiv 2210.17323)](https://arxiv.org/abs/2210.17323) → [inference.md](performance/inference.md)
+- BrowseComp
