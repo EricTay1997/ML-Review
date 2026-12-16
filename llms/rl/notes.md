@@ -151,6 +151,38 @@ The point of TRPO: in the on-policy setting we know the gradient *direction* but
   - Normalize using the mean and std of *all* process rewards in the group (several per trajectory); 
   - Each token's advantage is the sum of normalized rewards of the *following* steps, i.e. a reward-to-go. Advantages then vary with position rather than being constant across the response.
 
+## Long-context: back to the critic
+
+GRPO dropped the critic due to complexity. For long-horizon agentic rollouts, needing a group tends to have issues too:
+
+- **The group is a synchronization barrier.** In async RL (see [Async RL and staleness](#async-rl-and-staleness)) a group enters the training queue only when its *slowest* member finishes, so the fast ones go stale while they wait. Agentic rollouts have heavy length tails.
+- **Some environments can't be resampled.** Agentic and online environments often give one trajectory per prompt, with no way to reset to the same state $`G`$ times.
+- **With $`G = 1`$ the baseline has to be learned**, so we're back to PPO + [GAE](#gae-generalized-advantage-estimation). Bonus: a critic gives each token its own state-dependent advantage instead of one scalar broadcast over the whole response.
+
+### SAO
+
+Source: [Single-Rollout Asynchronous Optimization](https://arxiv.org/abs/2607.07508) (Hou et al.). PPO with one rollout per prompt, trained async. Benchmarks: AIME 2025 (math with a Python tool) and SWE-bench Verified (agentic coding). Here are the findings/tips:
+
+- **The critic is important.** Replacing it with a running mean of recent rewards (still one rollout per prompt) drops AIME from 97.3 to 79.8, well below GRPO's 93.5.
+- **The critic was updated more often than the actor, and fine-tuned with attention frozen.**
+  - 2 critic updates per policy update.
+  - The critic's gradient norms were much larger than the policy's, and the spikes came from the attention layers while the MoE layers stayed stable.
+  - Needed value-pretraining data. A cold-start critic is the bottleneck early on.
+- **Length-adaptive $`\lambda`$** (from [VAPO](https://arxiv.org/abs/2504.05118)). With $`\gamma = 1,\ \lambda = 0.95`$ the reward reaches a token 100 positions back with weight $`0.95^{100} \approx 0.006`$, so on long CoT the advantage is almost entirely critic differences. Setting $`\lambda = 1 - 1/(\alpha l)`$ for response length $`l`$ ($`\alpha = 1.5`$) gives $`\lambda^l \to e^{-1/\alpha} \approx 0.5`$: the reward reaches the first token at about half weight whatever the length. The critic itself trains with $`\lambda = 1`$ (Monte Carlo targets).
+- **Skip observations in GAE.** In a trajectory $`[a_0, o_0, a_1, o_1, \dots]`$ of model actions $`a_i`$ and tool outputs $`o_i`$, the TD residual jumps from the last token of $`a_i`$ straight to the first token of $`a_{i+1}`$. Tokens the model didn't generate aren't steps. Per-token value estimates also beat per-turn value estimates.
+- Uses token-level masked IS.
+
+### CompactionRL
+
+Source: [CompactionRL](https://arxiv.org/abs/2607.05378) (same group, builds on SAO). For how a harness compacts at inference, see [Agent Harnesses](../agents/harnesses.md#compaction--how-opencode-does-it).
+
+- **Compaction inside the rollout.** When the context is nearly full, the policy writes a summary and generation restarts from system prompt + summary + last 2 turns (up to 3 times, so 4× the peak context).
+- **One rollout becomes several training sequences**. Each segment has a different context, and ends with either a summary or the final assistant turn:
+  - *GAE.* Run per segment, GAE puts the terminal reward at the end of every segment, so early segments think the outcome is near. 
+    - Fix: scale a segment's advantages by $`(\gamma\lambda)^{N_{>s}}`$, with $`N_{>s}`$ the number of generated tokens in later segments. This gets the reward's discount right, but also shrinks the critic terms by the same factor and drops the later segments' values. Exact GAE would end each segment by bootstrapping from $`V`$ at the start of the next one, forcing segments to be processed last to first.
+  - *Loss averaging.* Uses ScaleRL's "token average", see the [DAPO](#dapo) naming trap.
+  - Also uses SAO's skip-observation rule.
+
 ## Beyond on-policy: where the importance ratio lives
 
 ### TRPO's point, restated for LLMs
@@ -206,7 +238,7 @@ Source: [Applied Compute](https://www.appliedcompute.com/research/staleness-in-f
   - $`C`$ the sampling concurrency
   - $`B`$ the batch size
   - $`q = Q/B`$ the queue size in batches
-  - $`M_{\mathrm{tail}}`$ a response-length tailness multiplier. 
+  - $`M_{\mathrm{tail}} = \mathbb{E}[\max(L_1, \dots, L_G)] / \mathbb{E}[L]`$ the group tailness multiplier: how much longer the slowest of a prompt's $`G`$ responses is than an average one ($`L`$ = response length), since a group is only queued once all $`G`$ finish. 
   - Staleness = pre-queue (updates that happen while a response is being generated) + in-queue (updates while it waits): <div align="center">
   $`\displaystyle \mathrm{staleness}(\rho) = \begin{cases} \dfrac{C M_{\mathrm{tail}}}{B} + \rho, & \rho < 1 \;\;(\text{rollout-bound}) \\[6pt] \dfrac{C M_{\mathrm{tail}}}{\rho B} + \dfrac{2q + \rho - 1}{2\rho}, & \rho > 1 \;\;(\text{train-bound}) \end{cases}`$ </div>
 - **Staleness peaks at $`\rho = 1`$**, i.e. exactly when both sides are fully utilized. Reducing it means moving away from $`\rho = 1`$ on either side, which costs throughput: a staleness-vs-throughput Pareto frontier. The frontier is asymmetric, so **if you have to pick a side, be rollout-bound** ($`\rho < 1`$, trainer slightly starved).
