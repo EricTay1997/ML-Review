@@ -7,7 +7,7 @@ Current, actively-growing notes on the modern LLM stack. The write-up backlog (r
 | [architecture/](architecture/) | Attention variants (MLA, sparse, linear/DeltaNet), model-by-model comparison (DeepSeek, Qwen, Gemma, OLMo, GPT-OSS...), multimodal LLMs |
 | [optimization/](optimization/) | Batch size vs learning dynamics; kernels & RKHS primers, NTK (lazy / kernel regime), μP & μTransfer; Muon (queued) |
 | [data/](data/) | Pretraining data curation, mixtures, dedup (queued — currently empty) |
-| [post_training/](post_training/) | SFT, PEFT/LoRA, distillation, DPO/ΨPO, inference-time scaling, STaR |
+| [post_training/](post_training/) | SFT, PEFT/LoRA, distillation (OPD and variants), SFT vs RL forgetting, DPO/ΨPO, inference-time scaling |
 | [rl/](rl/) | Policy gradients (Spinning Up), KL divergence in practice, RLHF-with-PPO implementation details, GRPO + variants, async RL & off-policy corrections |
 | [evals/](evals/) | Evals and reward models: pretraining evals, the four LLM-eval approaches, verifiers and reward models (ORM vs PRM, generative verifiers), reward and rubric design, reward hacking |
 | [agents/](agents/) | Agent harnesses: loop, tools/MCP, context management, sandboxing (stub) |
