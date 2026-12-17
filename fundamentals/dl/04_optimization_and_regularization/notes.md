@@ -4,14 +4,14 @@
 
 - For general notes about parameter regularization, refer to [Statistical Learning Theory](../../classical/03_statistical_learning_theory/notes.md)
 - [Goodfellow](https://www.deeplearningbook.org/contents/regularization.html) defines regularization as “any modification we make to a learning algorithm that is intended to reduce its generalization error but not its training error.”
-- This section shall have a larger focus on regularization for deep learning, which is pertinent because neural network's expressiveness leave them vulnerable to overfitting.
+- This section shall have a larger focus on regularization for deep learning, which is pertinent because neural networks' expressiveness leaves them vulnerable to overfitting.
 - Now, in LLMs, an argument against regularization could be that we have a _lot_ of data, and we often train with much fewer epochs than in the past. As a result, dropout has been more "optional" in more recent models, and weight decay may instead serve a different role. 
   - Interestingly, [Andriushchenko et al](https://arxiv.org/pdf/2310.04415) observe that increasing weight decay didn't affect overfitting (124M and 774M GPT-2 models, ~1 epoch).
   - Instead, they hypothesize that it has an interesting role in stabilizing the learning rate, stemming from an assumption that $`\eta_{\mathrm{eff},t} \approx \dfrac{\eta_t}{\|w_t\|}`$
   - But once data is repeated for multiple epochs, weight decay regularizes again: strong weight decay ($`\lambda = 1.0`$ vs 0.1) cuts the overfitting penalty from repetition by ~70% ([Lovelace et al., 2026](https://arxiv.org/abs/2605.01640); see [Scaling §1](../../../llms/optimization/scaling.md#1-scaling-compute-n-vs-d)).
 - Parameter regularization 
   - This is often referred to with the `weight_decay` parameter in PyTorch. 
-  - Usually, we leave the basis terms unregularized, since each bias controls only a single variable. This means that we do not induce too much variance by leaving the biases unregularized.
+  - Usually, we leave the bias terms unregularized, since each bias controls only a single variable. This means that we do not induce too much variance by leaving the biases unregularized.
 - Data Augmentation
   - Transformations, adding noise, and dropout can all be considered data augmentations
   - Prevents network from overfitting to inherent biases in training data
@@ -22,19 +22,17 @@
 - Noise 
   - Can add to inputs/activations
   - Can add to weights
-    - This can push the model into regions where it is relatively insensitive to small variations in the
-weights, finding minima surrounded by flat regions
+    - This can push the model into regions where it is relatively insensitive to small variations in the weights, finding minima surrounded by flat regions
   - Can add to outputs
     - Label smoothing changes labels from 0 and 1 to $`\frac{\epsilon}{k-1}`$ and $`1 - \epsilon`$.
 - Sharing
   - Semi-Supervised Learning
-    - We have both unlabeled examples $`P(\mathbf{x})`$ and lableed examples $`P(\mathbf{x,y})`$ and we want $`P(\mathbf{y \mid x})`$
-    - Instead of having separate models, we can have models in which a generative model of either $`P(\mathbf{x})`$ or $`P(\mathbf{x,y})`$ shares parameters with a discriminattive model of $`P(\mathbf{y \mid x})`$
+    - We have both unlabeled examples $`P(\mathbf{x})`$ and labeled examples $`P(\mathbf{x,y})`$ and we want $`P(\mathbf{y \mid x})`$
+    - Instead of having separate models, we can have models in which a generative model of either $`P(\mathbf{x})`$ or $`P(\mathbf{x,y})`$ shares parameters with a discriminative model of $`P(\mathbf{y \mid x})`$
   - Multi-Task Learning
     - Sharing parameters at the bottom layers
-      - Prior belief: Among the factors that explain the variations observed in the data
+      - Prior belief: Among the factors that explain the variations observed in the data associated with the different tasks, some are shared across two or more tasks.
   - CNNs
-associated with the different tasks, some are shared across two or more tasks.
 - Early Stopping
   - Has the effect of restricting the optimization procedure to the vicinity of initialization
     - Can view this as a sort of parameter regularization if we initialize at the origin.
@@ -68,11 +66,11 @@ associated with the different tasks, some are shared across two or more tasks.
       - Each of these errors follows its own, solitary path to the minimum, decreasing exponentially with a compounding rate of (1- $`\eta\lambda_i`$)
       - This places constraints on $`\eta`$, and gives 
         - Optimal $`\eta = \frac{2}{\lambda_{min} + \lambda_{max}}`$ (The formula here is different because we no longer assume that the gradient is along the direction of the eigenvector associated with $`\lambda_{max}`$)
-        - Optimal covergence rate $`= \frac{\lambda_{max}/\lambda_{min}-1}{\lambda_{max}/\lambda_{min}+1}`$
+        - Optimal convergence rate $`= \frac{\lambda_{max}/\lambda_{min}-1}{\lambda_{max}/\lambda_{min}+1}`$
           - Hence, Hessians with larger condition numbers would cause GD to perform more poorly.
   - Scheduling
-    - Common decays $`\eta`$ are piecewise constant, polynomial decay (e.g. $`\frac{1}{\sqrt{t}}`$) and exponential decay. 
-    - If we don't want to decrease the learning rate too much at the beginning, we can consider a consine scheduler
+    - Common decays for $`\eta`$ are piecewise constant, polynomial decay (e.g. $`\frac{1}{\sqrt{t}}`$) and exponential decay. 
+    - If we don't want to decrease the learning rate too much at the beginning, we can consider a cosine scheduler
     - Warmup schedulers are also appropriate when optimization is more unstable.
 - Condition number
   - When the condition number of the Hessian is high (pathological curves), gradient descent performs poorly.
@@ -110,7 +108,7 @@ associated with the different tasks, some are shared across two or more tasks.
   - Algo
     - $`m^{(t)} = \beta m^{(t-1)} + g^{(t)}`$
     - $`w^{(t)} = w^{(t-1)} - \eta m^{(t)}`$
-  - We can see this as reducing the variance induces by SGD
+  - We can see this as reducing the variance induced by SGD
     - Re: pathological curves, GD oscillates while momentum helps because the changing direction of the gradient cancels itself out.
   - Per [Goh's article](https://distill.pub/2017/momentum/):
     - We may also view the errors in the eigenvector space
@@ -155,18 +153,19 @@ associated with the different tasks, some are shared across two or more tasks.
     - Now note that $`(1-\beta_1)\sum_{i=0}^n(\beta_1)^i = 1-(\beta_1)^{n+1}`$, which motivates our de-biasing term.
     - Our de-biasing term increases $`m^{(t)}, v^{(t)}`$, especially when $`t`$ is low, and converging to a ratio of 1 when $`t`$ increases.
   - Sign Descent
-    - Set $`\beta_1=\beta_2=0`$ and $`\epsilon\to0`$ and Adam **is exactly sign descent**: $`w^{(t)} = w^{(t-1)} - \eta\,\mathrm{sign}(g^{(t)})`$. The EMAs and debiasing are refinements layered on that core.
-    - So per coordinate $`|\Delta w_i| \approx \eta`$ more or less regardless of how big $`g_i`$ is — i.e. $`\lVert\Delta w\rVert_\infty \approx \eta`$. **Adam is a fixed-radius $`\ell_\infty`$ trust region.** The most it is second-order-wise is $`1/\sqrt{H_{ii}}`$ — square-root Newton, not Newton. Only the *sign* of $`g_i`$ survives the normalization.
+    - Set $`\beta_1=\beta_2=0`$ and $`\epsilon\to0`$ and Adam is exactly sign descent: $`w^{(t)} = w^{(t-1)} - \eta\,\mathrm{sign}(g^{(t)})`$. Only in this case does the step depend on nothing but the sign of $`g_i`$.
+    - In general, the per-coordinate step is $`\eta\,\hat{m}_i/\sqrt{\hat{v}_i}`$. **Its size is bounded by about $`\eta`$ regardless of the scale of $`g_i`$**, so Adam behaves roughly like an $`\ell_\infty`$ trust region of radius $`\eta`$.
+      - It is close to $`\eta`$ when the gradient is consistent across steps, and much smaller when it is noisy, since $`\hat{m}_i`$ averages out while $`\sqrt{\hat{v}_i}`$ doesn't.
+    - As a second-order method, the closest reading is a $`1/\sqrt{H_{ii}}`$ preconditioner, i.e. the square root of the diagonal Newton one.
     - See more in [Norms and Steepest Descent](../../../llms/optimization/norms.md).
-  - Still to understand
-    - Note that implementation only increments $`t`$ whenever update_param is called. Curious to know how this interacts with say, dropout. Is this how PyTorch implements Adam?
+  - Step counter: PyTorch also keeps $`t`$ per parameter and only increments it when that parameter has a gradient. Dropout doesn't affect this, since it zeroes activations and the parameters still get a gradient.
   - Vs other algorithms:
     - Adam is the most commonly used optimizer in Deep Learning as it usually performs better than other optimizers, especially for deep networks.
     - Adaptive learning rate helps when initialization is bad.
     - Steep optima:
       - SGD: Touches steep gradient and then overshoots 
       - SGDM: Momentum overshoots 
-      - Adam: the per-coordinate normalization caps the step at $`\approx\eta`$, so a steep gradient cannot produce a huge step. Not curvature-awareness — just a bounded $`\ell_\infty`$ step.
+      - Adam: the per-coordinate normalization caps the step at $`\approx\eta`$, so a steep gradient cannot produce a huge step. This comes from the normalization rather than any knowledge of curvature.
     - But there are scenarios that SGD (with momentum) may generalize better as Adam tends to overfit.
       - Adam can get stuck in local optima while SGD finds the wider minima that tend to generalize better.
       - ![adam_overfit.png](images/adam_overfit.png)[Source](https://arxiv.org/pdf/1609.04836)

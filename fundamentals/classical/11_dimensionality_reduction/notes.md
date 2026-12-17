@@ -53,7 +53,7 @@
   - Algorithm:
     - For each point $`i`$, calculate the "conditional probability" of each neighboring point $`j`$. 
     - $`p_{j \mid i}=\frac{\exp \left(-\left\|x_i-x_j\right\|^2 / 2 \sigma_i^2\right)}{\sum_{k \neq i} \exp \left(-\left\|x_i-x_k\right\|^2 / 2 \sigma_i^2\right)}`$
-      - $`\sigma_i`$ is chosen to match a level of fixed perplexity defined by the user $`= 2^{-\sum_j p_{j \mid i} \log_{2 p j \mid i}}`$
+      - $`\sigma_i`$ is chosen to match a level of fixed perplexity defined by the user $`= 2^{-\sum_j p_{j \mid i} \log_2 p_{j \mid i}}`$
       - Intuition: The higher the perplexity, the higher the entropy, the more uncertain we are, the lower variance the $`p_{j \mid i}`$ values, the larger $`\sigma_i`$ is / the more neighbors we're considering. 
     - Calculate $`p_{ij} = \frac{p_{j \mid i} + p_{i \mid j}}{2n}`$ (the $`n`$ makes $`\sum_{ij} p_{ij} = 1`$, a valid distribution for the KL below)
     - Then, define distances in the low-dimesional space with a Student t-distribution with one degree of freedom.

@@ -9,7 +9,7 @@ How KL shows up in LLM training: as a *quantity to estimate* from samples, as a 
 - Off-policy (SFT): $`D_{KL}(p_{teacher} \,\|\, p_{student})`$ (forward KL, mode-covering)
   - Means the student needs to assign probability everywhere the teacher does (exaggerates rare modes)
   - Failure mode: hallucinations + low-quality outputs
-- On-policy (RL, OPD, SDPO) $`D_{KL}(p_{student} \,\|\, p_{teacher})`$ (reverse KL, mode-seeking)
+- On-policy (RL, on-policy distillation, [on-policy self-distillation](../post_training/notes.md#on-policy-self-distillation-opsd)) $`D_{KL}(p_{student} \,\|\, p_{teacher})`$ (reverse KL, mode-seeking)
   - Means the student focuses on the strongest modes
   - Cleaner, but more deterministic generations
 - One can think of the current training pipeline of SFT -> RL as learning various modes, followed by sharpening.
@@ -68,7 +68,7 @@ From the same paper's appendix:
   - [DeepSeek-V3.2](https://arxiv.org/abs/2512.02556) (eq. 7) multiplies the $`k_3`$ estimator by $`\rho = \pi_\theta/\pi_{\mathrm{old}}`$ and states, without proof, that "the gradient of this KL estimator becomes unbiased"; it also notes the original "assigns disproportionately large, unbounded weights" when $`\pi_\theta \ll \pi_{\mathrm{ref}}`$, which is the under-coverage tail above. 
     - **Proof.** Let $`s = \nabla_\theta \log\pi_\theta(y)`$, with $`\pi_{\mathrm{old}}`$ and $`\pi_{\mathrm{ref}}`$ constant. 
     - By the log-derivative trick $`\nabla\rho = \rho\,s`$ and $`\nabla\delta = -\delta\,s`$, so $`\nabla k_3 = \nabla\delta - \nabla\log\delta = (1-\delta)\,s`$ (the biased "$`k_3`$ as loss" coefficient). 
-    -Product rule: <div align="center">
+    - Product rule: <div align="center">
       $`\displaystyle \nabla_\theta(\rho\,k_3) = k_3\,\nabla\rho + \rho\,\nabla k_3 = \rho\,\big[(\delta - 1 - \log\delta) + (1-\delta)\big]\,s = \rho\,(-\log\delta)\,s = \rho\,k_1\,\nabla_\theta \log\pi_\theta(y)`$ </div>
       which is the importance-weighted "$`k_1`$ in reward" gradient (Liu et al. eq. 69 with coefficient $`k_1`$).
 - **Sequence-level ratio and clipping.** Even in token-level PPO with a sequence-level KL, compute the ratio as $`\rho = \exp\big(\sum_t \log \pi_\theta(y_t \mid \cdot) - \sum_t \log \pi_{\theta_k}(y_t \mid \cdot)\big)`$ and clip at the *sequence* level; per-token clipping is overly conservative for the KL head. (Compare the token-vs-sequence IS discussion in [RL notes](notes.md#token-level-vs-sequence-level-importance-sampling-bias-variance-tradeoff).)

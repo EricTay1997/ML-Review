@@ -61,7 +61,7 @@
 
 * Model Selection
   * Since every additional feature would increase $R^2$, how do we combat over-fitting?
-  * [AIC and BIC](../02_probability_and_info_theory/notes.md)
+  * [AIC and BIC](../04_testing_and_metrics/notes.md)
   * Adjusted $R^2_{adj} = 1 - \frac{(1-R^2)(n-1)}{n-p}$ ($p$ includes the intercept)
   * Partial F-test for nested models (the Chow test is the structural-break special case, testing whether coefficients differ across two subsamples)
     * If a reduced model $`R`$ with $`p_R`$ parameters is nested in the full model $`F`$ with $`p_F`$ parameters, then 

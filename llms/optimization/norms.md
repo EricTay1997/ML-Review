@@ -16,7 +16,7 @@ A weight matrix is a *map* from input features to output features, so the natura
 
   - Read it as **worst-case amplification**: how much can $`M`$ blow up an input, measuring the input in $`\alpha`$ and the output in $`\beta`$?
   - **The key move**: varying $`\alpha`$ and $`\beta`$ induces a large family of matrix norms, and therefore (via steepest descent below) a correspondingly large family of optimizers. So *choosing an optimizer = making a claim about the geometry of the features.* 
-- Practically, we typically this definition in the following context:
+- Practically, we typically use this definition in the following context:
   - $x$ := input feature vector
   - $M = \Delta W$ := Single layer matrix weight update
   - $Mx$ := update in output feature vector
@@ -259,7 +259,7 @@ Write $`m = `$ fan-out, $`n = `$ fan-in, and $`Q = UV^{\top} = \mathrm{NewtonSch
 
   </div>
 
-  - The difference now is that a Frobenius budget of $`\eta`$ permits the **entire** update to land in one direction — and per Jordan Keller's observation, deep-net updates *are* empirically near-low-rank.
+  - The difference now is that a Frobenius budget of $`\eta`$ permits the **entire** update to land in one direction — and per Keller Jordan's observation, deep-net updates *are* empirically near-low-rank.
 
 ### Shampoo with Accumulation
 
@@ -286,7 +286,7 @@ Write $`m = `$ fan-out, $`n = `$ fan-in, and $`Q = UV^{\top} = \mathrm{NewtonSch
 
   </div>
 
-- With accumulation, we rewrite: 
+- With accumulation, write each preconditioner in the current gradient's singular bases. Because $`L`$ and $`R`$ are built from past gradients, $`\Sigma_L^{-1/2} := U^{\top}L^{-1/4}U`$ and $`\Sigma_R^{-1/2} := V^{\top}R^{-1/4}V`$ are in general not diagonal:
 
   <div align="center">
 
@@ -303,7 +303,7 @@ Write $`m = `$ fan-out, $`n = `$ fan-in, and $`Q = UV^{\top} = \mathrm{NewtonSch
 - Redefine $`C := \Sigma_L^{-1/2}\Sigma\,\Sigma_R^{-1/2}`$, such that the update is just $`UCV^{\top}`$. Both effects now live in one $`m\times n`$ matrix:
   - $`\mathrm{diag}(C)`$ → **rescaling**. This is the effective $`p`$.
   - off-diagonal $`C`$ → **rotation** of the singular directions. Hence why "effective $`p`$" is approximate: if $`C = PDQ^{\top}`$ then the product's SVD is $`(UP)\,D\,(VQ)^{\top}`$, so the left basis is $`UP`$, not $`U`$.
-- **What sets the effective $`p`$.** On the diagonal, $`C_{ii} = \sigma_i/(\sigma_{L,i}\sigma_{R,i})^{1/2}`$. If $`\sigma_{L,i}\propto\sigma_i^{\theta}`$, then $`C_{ii}\propto\sigma_i^{1-\theta}`$. Matching against the Schatten-$`p`$ exponent $`\sigma^{1/(p-1)}`$ then gives
+- **What sets the effective $`p`$.** When the bases align (so $`\Sigma_L, \Sigma_R`$ are diagonal), $`C_{ii} = \sigma_i/(\sigma_{L,i}\sigma_{R,i})^{1/2}`$. If $`\sigma_{L,i}\propto\sigma_i^{\theta}`$, then $`C_{ii}\propto\sigma_i^{1-\theta}`$. Matching against the Schatten-$`p`$ exponent $`\sigma^{1/(p-1)}`$ then gives
 
   <div align="center">
 
@@ -317,7 +317,7 @@ Write $`m = `$ fan-out, $`n = `$ fan-in, and $`Q = UV^{\top} = \mathrm{NewtonSch
 
 ## Open Questions
 
-- Empirically, [2](https://arxiv.org/pdf/2605.06654) finds that a network pretrained with Muon has **denser activations** (input *and* output, metric $`\lVert x\rVert_1/(\sqrt d\lVert x\rVert_2)`$, Fig. 4) and **higher weight stable rank** (GPT-2: 114.7 vs 65.8, Table 2) than one pretrained with AdamW; [1](https://arxiv.org/pdf/2605.10468) independently confirms the stable-rank part.
+- Empirically, [Optimizer-Model Consistency](https://arxiv.org/abs/2605.06654) finds that a network pretrained with Muon has **denser activations** (input *and* output, metric $`\lVert x\rVert_1/(\sqrt d\lVert x\rVert_2)`$, Fig. 4) and **higher weight stable rank** (GPT-2: 114.7 vs 65.8, Table 2) than one pretrained with AdamW; [Can Muon Fine-tune Adam-Pretrained Models?](https://arxiv.org/abs/2605.10468) independently confirms the stable-rank part.
   - **What's missing is a mechanism connecting steps to levels.** A per-step bound controls the *rate of change*, not the *level*: the triangle inequality gives only $`\lVert W_T\rVert \le \lVert W_0\rVert + T\eta`$.
   - But with weight decay $`\lambda`$ and a normalized update ($`\lVert O_t\rVert = 1`$):
 
@@ -329,8 +329,8 @@ Write $`m = `$ fan-out, $`n = `$ fan-in, and $`Q = UV^{\top} = \mathrm{NewtonSch
 
     - This may be why [Moonshot](https://arxiv.org/abs/2502.16982) finds weight decay *essential* for Muon at scale.
     - But note that this does not admit a lower bound to the smallest singular value.
-- But if we assume this, then this may explain why using the same optimizer as pretraining leads to the best learning-forgetting tradeoff ([2](https://arxiv.org/pdf/2605.06654)). 
+- But if we assume this, then this may explain why using the same optimizer as pretraining leads to the best learning-forgetting tradeoff ([Optimizer-Model Consistency](https://arxiv.org/abs/2605.06654)). 
   - The paper assumes that forgetting ≈ $`\tfrac12\mathbb{E}\lVert\Delta Wx\rVert_2^2`$ where x denotes the input activation of pretraining data at $\theta_0$ and the expectation is taken over $x$.
   - To handwave the argument in the paper, suppose we pretrained with Adam. Then our $x$ will have sparse activations. Continuing to train with Adam will lead to weight updates "thinking" in the $l_1$ input norm space, but training with Muon will lead to weight updates "thinking" in the $l_2$ input norm space. This ultimately reduces forgetting for a given learning target.
-    - More concretely, **why does $`1\to\infty`$ approximate $`1\to2`$ better than $`2\to2`$ does?** Neither Adam nor Muon *is* $`\mathcal{A}_{1,2}`$ — both are the wrong optimizer for the metric. The question is why Adam's wrongness is cheaper.
+    - More concretely, **why does $`1\to\infty`$ approximate $`1\to2`$ better than $`2\to2`$ does?** Neither Adam nor Muon *is* $`\mathcal{A}_{1,2}`$ (steepest descent under the $`1\to2`$ norm) — both are the wrong optimizer for the metric. The question is why Adam's wrongness is cheaper.
       - **Structure vs ruler.** Every $`1\to\beta`$ norm is *max over columns* of (the $`\beta`$-norm of that column). So Adam's $`1\to\infty`$ and the metric's $`1\to2`$ agree on **what** is constrained — the worst column — and differ only in **how a column is measured**, $`\ell_\infty`$ vs $`\ell_2`$ inside it. $`2\to2`$ constrains singular values, which mix columns: a different structure entirely.

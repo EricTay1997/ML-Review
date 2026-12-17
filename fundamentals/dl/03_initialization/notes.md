@@ -4,7 +4,6 @@
     * The variance of the input should be propagated through the model to the last layer
     * Similarly, we want a gradient distribution with equal variance across layers. 
 * Constant initialization
-  * Other 3 layers have the same gradient that's close to 0. Why? 
   * Permutation invariance:
     * Having the same gradient for parameters that have been initialized with the same values means that we will always have the same value for those parameters. This reduces ESS and effectiveness of weights.
 * Xavier initialization: $\mathrm{Var}(w_{ij}) = \frac{2}{d_x + d_y}$

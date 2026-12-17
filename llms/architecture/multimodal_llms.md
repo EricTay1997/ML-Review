@@ -55,3 +55,14 @@ Sources: [Qwen2-VL paper](https://arxiv.org/pdf/2409.12191), [Qwen3-VL technical
   - Effect: normalized coordinate information ("I'm at 83% of the width", at any resolution) gets added to each patch embedding
   - Qwen2/2.5-VL had removed the ViT's additive position embeddings entirely (2D RoPE only) — no positional signal as content anywhere in that stack
 - The absolute channels still survive in Qwen3-VL (ViT rotary + decoder M-RoPE integer indices are untouched)
+## Native multimodality (2026)
+
+Frontier open models are now multimodal from (near) the start of pretraining, all in the unified embedding-decoder family, with small changes to the LLM itself. The data side (how much image, video and audio data, and when it is mixed in) is in [Training Recipes §Multimodal](../recipe/notes.md#4-multimodal).
+
+- **The encoder: initialize, train from scratch, or skip it.**
+  - Kimi K2.5's MoonViT-3D starts from SigLIP; its text config is K2's, and the multimodality comes from ~15T tokens of vision-text continued pretraining ([arXiv 2602.02276](https://arxiv.org/abs/2602.02276)).
+  - Kimi K3 trains its encoder (MoonViT-V2) from scratch, for stability ([K3 report](https://github.com/MoonshotAI/Kimi-K3/blob/main/k3_tech_report.pdf)). DeepSeek-V4.1 also ships a native ViT.
+  - Gemma 4's 12B model is encoder-free: image patches go straight into the decoder.
+- **Positions: M-RoPE moves into the text backbone.** Qwen3.5 onward use interleaved M-RoPE in the main model's global layers; on pure text $`(t, h, w)`$ are equal, so it reduces to partial RoPE ([Positional Encoding §Multimodal positions](positional.md#multimodal-positions)).
+- **Routing: balance each modality separately.** DeepSeek-V4.1 keeps separate auxiliary-loss-free biases for image and text tokens ([MoE §Load balancing](moe.md#load-balancing)).
+- Examples include the multimodal Qwen3.5 and later variants, Kimi K2.5 and K3, GLM-5.3-Flash (the first natively multimodal model in the GLM-5 series), MiniMax M3, DeepSeek-V4.1-Flash, and Inkling (text, image, audio, video). DeepSeek-V4.1-Flash's 45T pretraining tokens cover the mixed text-and-image corpus. [GLM-5.3-Flash model card](https://huggingface.co/zai-org/GLM-5.3-Flash) · [DeepSeek-V4.1 report](https://arxiv.org/html/2609.19969)

@@ -1,7 +1,3 @@
----
-geometry: margin=20mm
-...
-
 # Questions 
 
 ## Written
@@ -31,7 +27,7 @@ geometry: margin=20mm
   - What are 4 reasons to use parameter regularization?
   - For a quadratic loss function, how do parameter estimates change for L2 regularization? What's the geometric intuition for this? 
   - For a quadratic loss function with diagonal Hessian, how do parameter estimates change for L2 regularization? What's the geometric intuition for this? 
-  - What is a consistent estimator? Give an example of a consistent but biased estimator. What about an unbiased by inconsistent estimator?
+  - What is a consistent estimator? Give an example of a consistent but biased estimator. What about an unbiased but inconsistent estimator?
   - What is the relationship between MLE, KL-divergence, CE, and MSE?
   - What are the two formulae for Fisher's Information? What does it mean for an estimator to be efficient?
   - What is the relationship between MLE, consistency and efficiency? Why is regularization useful?
@@ -70,7 +66,7 @@ geometry: margin=20mm
   - Write down the equation that needs to be optimized to solve the problem. What about soft-margin SVMs?
   - What is the formula for kernel regression? How do you apply the kernel trick to SVMs?
   - How do you change the formula for support vector regressions?
-  - How does changing $C$ change the results of an SVM in `sklern`?
+  - How does changing $C$ change the results of an SVM in `sklearn`?
 - Decision Trees
   - Write down the loss used for node splitting.
   - Write down the loss used by CART for pruning.
@@ -164,7 +160,7 @@ geometry: margin=20mm
   - What is dequantization and variational dequantization? 
   - What is the multi-scale architecture?
 - GANs
-  - Describe 2 types of white box attacks. What can we do abotu these? 
+  - Describe 2 types of white box attacks. What can we do about these? 
   - Name 4 issues with GANs?
   - What 5 tricks to improve GAN training?
   - Describe 3 types of GANs
@@ -172,7 +168,7 @@ geometry: margin=20mm
   - What kind of problems can GNNs solve?
   - What's the intuition behind GNNs, and how does this relate to CNNs?
   - Describe the architectural differences between GCN, GraphConv and Graph Attention
-Learning
+- Learning
   - Describe the 3 approaches to meta learning with examples
   - Describe 3 models trained with contrastive learning
   - What is active learning?
@@ -184,7 +180,7 @@ Learning
   - Describe YOLO, SSD and RetinaNet
   - How would you create a 3D model of an object from imagery and depth sensor measurements taken at all angles around the object?
 - NLP
-  - What is tokenization, normalization, pre-tokeniation, stemming, lemmatization
+  - What is tokenization, normalization, pre-tokenization, stemming, lemmatization
   - Describe 4 subword tokenization algorithms
   - Explain tf-idf 
   - What are 3 algorithms for generating context-independent token embeddings?
@@ -210,7 +206,7 @@ Learning
 - Multimodal 
   - How does NExT-GPT work? Give examples of each component and training objectives.
 - Post-Training 
-  - How might be reduce latency or storage at the cost of performance?
+  - How might we reduce latency or storage at the cost of performance?
   - What is guidance and what does this look like for NLP? 
   - What is fine-tuning and what are 3 methods of PEFT? 
   - What is the process for RLHF? DPO? IPO?
@@ -223,7 +219,7 @@ Learning
   - What is vectorization?
   - What is imperative vs symbolic programming?
   - What are features of JAX?
-  - What at common bottlenecks and solutions to them?
+  - What are common bottlenecks and solutions to them?
   - What is DP and FSDP? What can be sharded in FSDP? What is the difference between `DP` and `DDP`? Elaborate on synchronous computation. 
   - What is an issue with pipeline parallelism and how can we remedy this?
   - What is gather and scatter and when would we use these? How can we leverage asynchronous layers to reduce compute time?

@@ -1,3 +1,5 @@
+# Performance Basics
+
 ## Notation
 
 - $`b`$ — batch size; $`s`$ — sequence length; $`h`$ — hidden dimension (d_model); $`a`$ — number of attention heads ($`d_{head} = h/a`$); $`n_{kv}`$ — number of KV heads (< $`a`$ under GQA); $`L`$ — number of layers
@@ -7,18 +9,18 @@
 ## Basics
 
 - FLOPs
-  - General rule ([scaling book](https://jax-ml.github.io/scaling-book/transformers/)): for two higher-dimensional arrays with some dimensions **contracting** and some **batching** (e.g. $`A[I,J,K]\cdot B[I,J,L] \to C[I,J,K,L]`$ contracting over $`J`$, batching over $`I`$), the FLOPs cost is 2 × the product of all $`A`$ and $`B`$ dimensions, where the batch and contraction dimensions are only counted once (e.g. $`2IJKL`$)
+  - General rule ([scaling book](https://jax-ml.github.io/scaling-book/transformers/)): for two higher-dimensional arrays with some dimensions **contracting** and some **batching** (e.g. $`A[I,J,K]\cdot B[I,J,L] \to C[I,K,L]`$ contracting over $`J`$, batching over $`I`$), the FLOPs cost is 2 × the product of all $`A`$ and $`B`$ dimensions, where the batch and contraction dimensions are only counted once (e.g. $`2IJKL`$)
   - Forward: a dot product of length $`P`$ is $`P`$ multiplies + $`P`$ adds = $`2P`$ FLOPs, so a matmul $`[T, P] \times [P, M]`$ costs $`2TPM`$ — **2 FLOPs per parameter per token**, since each token "touches" each weight exactly once in a multiply-add
   - Backward, worked out for $`C = AB`$ with $`A[N,P], B[P,M]`$:
     - $`\dfrac{\partial L}{\partial B} = \dfrac{\partial L}{\partial C}\dfrac{\partial C}{\partial B} = A^\top\left(\dfrac{\partial L}{\partial C}\right)`$ — shape $`[P,N]\times[N,M] \to [P,M]`$, i.e. $`2NPM`$ FLOPs
     - $`\dfrac{\partial L}{\partial A} = \dfrac{\partial L}{\partial C}\dfrac{\partial C}{\partial A} = \left(\dfrac{\partial L}{\partial C}\right)B^\top`$ — shape $`[N,M]\times[M,P] \to [N,P]`$, again $`2NPM`$ FLOPs
-    - So training is forward ($`2NPM`$) + backward ($`2 \times 2NPM`$) = $`6NPM`$ FLOPs — **not** $`6 \cdot \text{num\_tokens} \cdot \text{params}`$ directly; $`6ND`$ only falls out once $`N`$ (params) and $`P`$ (tokens) are identified with the specific $`A, B`$ shapes of each weight matmul in the model, summed over layers
+    - So training is forward ($`2NPM`$) + backward ($`2 \times 2NPM`$) = $`6NPM`$ FLOPs. With $`A`$ the activations ($`N`$ tokens) and $`B`$ the weights ($`PM`$ parameters), that is 6 × tokens × params per matmul; summed over the model's weight matmuls it gives the usual $`6ND`$ ($`N`$ now the parameter count, $`D`$ the training tokens)
 - Where things live during training (GPUs)
   - HBM (GPU) — model parameters, optimizer states, activations, gradients
   - CPU (RAM) — dataset / dataloader
   - Disk — full dataset, checkpoints
 - What are we bounded by?
-  - [He's article](https://horace.io/brrr_intro.html)
+  - [Horace He's article](https://horace.io/brrr_intro.html)
   - Memory
     - Size of DRAM
       - Solution: See below
@@ -54,7 +56,7 @@
   - **Compute-bound**: large batches give every weight read (bandwidth) a lot of FLOPs to amortize over
   - Memory: params + gradients + optimizer states + activations
     - Mixed-precision Adam ≈ **16 bytes/param**: bf16 params (2) + bf16 grads (2) + fp32 master weights (4) + fp32 Adam $`m, v`$ (4+4) → a 7B model is ~112 GB before activations
-    - Activations (every intermediate tensor the backward pass needs): per layer ≈ $`sbh(34 + 5as/h)`$ bytes ([Korthikanti et al., arXiv 2205.05198](https://arxiv.org/abs/2205.05198)); the $`5as^2b`$ term is the materialized $`s \times s`$ attention matrices, which flash attention (later) eliminates — leaving $`34sbh`$/layer ≈ 18 GB at $`b{=}1, s{=}4096`$ for 7B (the $`s^2`$ term would have added ~34 GB) — this is what flash attention and gradient checkpointing attack
+    - Activations (every intermediate tensor the backward pass needs): per layer ≈ $`sbh(34 + 5as/h)`$ bytes ([Korthikanti et al., arXiv 2205.05198](https://arxiv.org/abs/2205.05198)); the $`5as^2b`$ term is the materialized $`s \times s`$ attention matrices, which flash attention (later) eliminates — leaving $`34sbh`$/layer ≈ 18 GB at $`b{=}1, s{=}4096`$ for 7B (the $`s^2`$ term would have added ~86 GB) — this is what flash attention and gradient checkpointing attack
       - Unlike the 16 bytes/param (fixed), activations scale with **batch size** (and sequence length) — at large $`b`$ they dominate training memory, which is why batch size is the memory knob (see [Batch Size](#batch-size))
   - Bandwidth: per step ~O(params) traffic several times over (forward read, backward read, optimizer read/write of all 16 bytes/param) plus activation traffic $`O(b \cdot s \cdot h)`$ (flash attention exists precisely to fix the one bandwidth-bound exception: the $`s^2`$ attention traffic)
   - Compute: ≈ $`6ND(1 + s/8h) \approx 6ND`$ FLOPs total ($`N`$ params, $`D`$ tokens): $`2N`$ per token forward + $`4N`$ backward — e.g. Llama 3 70B × 15T tokens ≈ $`6.3 \times 10^{24}`$ FLOPs (derivation: see [FLOPs](#basics) above)
@@ -161,7 +163,7 @@ Each query sees only the last $`w`$ tokens (Mistral, Gemma 3, gpt-oss).
   - Memory: $`O(s^2) \to O(sw)`$: $`5as^2b \to 5aswb`$
 - Inference
   - Compute: prefill $`O(s^2) \to O(sw)`$, decode $`O(s) \to O(w)`$/token: $`4swh`$/layer prefill, $`4wh`$/token/layer decode — constant in context
-    - Prefill is where the win is largest for long prompts: at $`s{=}32k, w{=}4k`$ that's 8× fewer attention FLOPs, dropping attention from ~50% of prefill FLOPs ($`s/8h`$) to ~6%
+    - Prefill is where the win is largest for long prompts: at $`s{=}32k, w{=}4k`$ that's 8× fewer attention FLOPs, dropping attention from ~33% of prefill FLOPs (a ratio of $`s/8h = 0.5`$ to the parameter matmuls) to ~6%
   - Bandwidth: prefill $`O(s^2) \to O(sw)`$, decode $`O(s) \to O(w)`$: reads only $`w`$ tokens of KV per step
   - Memory: $`O(s) \to O(w)`$: KV cache capped at $`w`$ tokens/layer
 - Cost: no direct access past $`w`$ (receptive field grows ~$`wL`$ across depth, but recall degrades); shipped interleaved with full-attention layers (Gemma 3 at 5:1, gpt-oss alternating)

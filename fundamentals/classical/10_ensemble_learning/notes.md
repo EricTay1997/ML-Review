@@ -51,9 +51,10 @@
   - LightGBM
     - Histogram-based splits (bins feature values): Faster training speed
     - Builds tree leaf-wise
-- Computational Complexity: Due to the sequential nature of the algorithm, we cannot parallelize training.
+- Computational Complexity: The trees are built in sequence, so we cannot parallelize across them, only within each tree (e.g. XGBoost's split finding).
+
 ## Stacking
-  - What if we train a model to aggregate these weak classifiers? Two layer neural network?
+  - Train a second model to combine the base models' predictions. Use out-of-fold predictions as its inputs, otherwise it learns to trust the base models that overfit.
 
 ## Generalized Additive Models
 - Consider the [Generalized Linear Model](../07_naive_bayes_and_logistic_regression_and_glms/notes.md) that says $\mathrm{E}(\mathbf{Y} \mid \mathbf{X})=\pmb{\mu}=g^{-1}(B_0 + B_1x_1 + \ldots + B_px_p)$

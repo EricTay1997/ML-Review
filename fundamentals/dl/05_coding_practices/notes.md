@@ -92,9 +92,10 @@ class Geek:
       print("Setter called")
       self._name = name
 ```
-- - - DL
-        - `@torch.no_grad`
-  - `*args` and `*kwargs`
+- Python (continued)
+  - Decorators in DL
+    - `@torch.no_grad`: runs the function without tracking gradients
+  - `*args` and `**kwargs`
     - They pass in a variable number of arguments
     - You can call `foo(1, 2, 3, 4, num1 = 5, num2 = 6)` for a function defined as `foo(a, b, *args, **kwargs)`
   - Default arguments
@@ -109,8 +110,7 @@ class Geek:
     - `_`: Insignificant variable
   - Misc
     - 2d array initialization: `[[0]*cols for _ in range(rows)]`
-    - Nested list comprehension?
-    - `functools.partial`: See above
+    - `functools.partial(f, x)`: a new function with `f`'s first argument fixed to `x`
 
 ## DL File Organization
 - I typically see some version of the following organization

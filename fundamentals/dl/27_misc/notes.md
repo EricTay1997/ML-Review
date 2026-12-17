@@ -1,4 +1,4 @@
-# Misc (To Be Categorized)
+# Misc
 
 ## The Curse of Dimensionality
 - As the number of dimensions increase, the "space" between training points increases significantly
@@ -13,5 +13,5 @@
 - Many ML models operate under the prior that the function we want to learn should not change very much within a small region. 
 - Consider now a checkerboard - are these assumptions sufficient?
 - Is it possible to represent a complicated function efficiently, and is it possible for an estimated function to generalize well to new inputs? Yes!
-  - A large number of regions $O(2^k)$ can be defined with $O(k)$ examples, so long as we introduce dependencies between the regions through additional assumptions about hte underlying data-generating process.
+  - A large number of regions $O(2^k)$ can be defined with $O(k)$ examples, so long as we introduce dependencies between the regions through additional assumptions about the underlying data-generating process.
   - Task-specific assumptions could also be appropriate, such as assuming that the target function is periodic.

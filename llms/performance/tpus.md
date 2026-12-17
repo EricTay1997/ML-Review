@@ -39,10 +39,8 @@ Primary source: [How To Scale Your Model (JAX scaling book)](https://jax-ml.gith
     - Slow path: DCN is host-to-host, so to transfer buffers from TPU to TPU over DCN, we first need to transfer over PCIe to the host, then egress over the network, then ingress over the target host network, then over PCIe into HBM
   - ICI bandwidth: unidirectional bandwidth is more true to the hardware but bidirectional bandwidth occurs more often in equations involving a full ring
   - ICI transfer time from neighboring chips to another chip in the slice is almost the same (overlap)
-- "Host DRAM" == CPU == PCIe needed
-- Say arrays are on CPU and you want to move them onto one chip
-  - DCN → PCIe → HBM is slower than PCIe → ICI → HBM
-  - Also consider "bottlenecks", i.e. TPU{0,0} only has 2 ports
+- Host DRAM sits behind PCIe, which is much slower than HBM or ICI. To gather an array sharded across hosts' DRAM onto one chip, have each host load its shard over PCIe and move the shards over ICI (PCIe → ICI → HBM); sending them over DCN first is slower.
+  - The target chip's ICI ports can then be the bottleneck: a corner chip (TPU{0,0}) has only 2.
 - The VPU is of shape (8, 128) where the 128 dimension is referred to as the lane axis and the 8 dimension as the sublane axis
   - Each (lane, sublane) pair on v5 contains 4 standard floating-point ALUs which are independent of each other
   - All lanes and sublanes execute the same program every cycle in a pure SIMD manner, but each ALU can perform a different operation

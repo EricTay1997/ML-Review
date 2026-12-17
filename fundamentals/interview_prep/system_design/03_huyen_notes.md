@@ -42,7 +42,7 @@
     - Dynamic sampling: Over and under sample, show the model less of what it has already learnt
   - Loss Functions
     - Weight by 1/sample_size
-    - Focal loss (weight rare samples more): Instead of $`-\log(p)`$, do $`-(1-p)^\gamma \log(p)`$. 
+    - Focal loss (weight hard samples more; these are often the rare class): Instead of $`-\log(p)`$, do $`-(1-p)^\gamma \log(p)`$. 
 - Missing Data
   - MNAR (not at random): Reason for missing data is due to the value itself.
   - MAR (at random): Reason for missing data not due to the value itself, but another observable variable.
@@ -127,7 +127,7 @@
     - Orchestrators: Concerned with where to get resources
   - Workflow management tools: Airflow, Argo, Prefect, Kubeflow, Metaflow
     - Scheduler for the entire workflow
-- A deployment service can help with both pushing your models and their depen‐ dencies to production and exposing your models as endpoints.
+- A deployment service can help with both pushing your models and their dependencies to production and exposing your models as endpoints.
 ## The Human Side of ML
 - Consistency accuracy tradeoff
 - Mostly correct predictions: show multiple

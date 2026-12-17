@@ -9,7 +9,6 @@
 - Loss
   - Asymmetric RMSE
   - Quantile regression where you specify a percentage of predictions within interval
-  - (ToDo: Read more into specific case studies closer to interview)
 - Inference
   - Pushing framework is useful to both send notifications to users and to update model inputs.
   - Use a broker / real-time transport to allow services to communicate to each other. 

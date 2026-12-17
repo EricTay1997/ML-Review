@@ -1,10 +1,10 @@
 # Post-Training
 
-Post-Training comes after pretraining / midtraining. Here we cover data, loss, stages, etc.. RL mechanics (policy gradients, PPO, GRPO and variants) live in [RL notes](../rl/notes.md), KL directions and estimators in [KL Divergence](../rl/kl_divergence.md), and reward models, verifiers and reward hacking in [Evals and Reward Models](../evals/llm_evals.md). Compressing a trained model (quantization etc.) is in [Computational Performance](../performance/basics.md).
+Post-Training comes after pretraining / midtraining. Here we cover data, loss, stages, etc. RL mechanics (policy gradients, PPO, GRPO and variants) live in [RL notes](../rl/notes.md), KL directions and estimators in [KL Divergence](../rl/kl_divergence.md), and reward models, verifiers and reward hacking in [Evals and Reward Models](../evals/llm_evals.md). Compressing a trained model (quantization etc.) is in [Computational Performance](../performance/basics.md).
 
 ## Stages
 
-- One canonical recipe is **Pretrain → SFT → per-domain RL → on-policy distillation (OPD)** ([nrehiew](https://nrehiew.github.io/blog/sft_rl_opd/)).
+- One canonical recipe is **Pretrain → SFT → per-domain RL → on-policy distillation (OPD)** ([nrehiew](https://nrehiew.github.io/blog/sft_rl_opd/)). The full end-to-end recipe, stage by stage with each lab's deviations and data, is in [Training Recipes](../recipe/notes.md).
   - SFT gives the output format and basic instruction following, so RL has something to sharpen.
   - RL is run separately per domain (math, code, agents...) to get specialist teachers.
   - OPD merges the specialists into one student (GLM 5, DeepSeek V4, MiMo-V2-Flash; see [MOPD](#merging-domain-experts-mopd)).
@@ -14,7 +14,6 @@ Post-Training comes after pretraining / midtraining. Here we cover data, loss, s
 Sources: [SFT, RL, and On-Policy Distillation Through a Distributional Lens (nrehiew)](https://nrehiew.github.io/blog/sft_rl_opd/) and [RL's Razor (arXiv 2509.04259)](https://arxiv.org/abs/2509.04259). 
 
 - We can think of pretraining as compressing all text into the model's weights. Post-training sharpens these weights to a target distribution.
-
 
 | Method | Samples from | Signal | Target |
 |---|---|---|---|
@@ -35,12 +34,12 @@ Sources: [SFT, RL, and On-Policy Distillation Through a Distributional Lens (nre
   $`\displaystyle \mathbb{E}_{x \sim \tau}\big[D_{KL}(\pi_0 \,\|\, \pi)\big]`$ </div>
   - A quadratic fit gives $`R^2 = 0.96`$ on a toy task and 0.71 on the LLM runs. The toy task is ParityMNIST: MNIST relabeled as even/odd, so many output distributions are equally correct, like in generation.
   - Useful in practice because it needs no old-task data: you can watch it during fine-tuning.
-- **It's the distribution, not the algorithm.**
+- **What matters is whether the samples come from the current model.**
   - SFT on samples from an RL-trained model matches RL's learning-forgetting tradeoff.
-- **It's the on-policy data, not the negative gradients.** SFT and GRPO differ in two ways (where the samples come from, and whether wrong answers get pushed down), so they test all four combinations:
-  - On-policy: GRPO (uses negatives) and 1–0 REINFORCE (reward 1 if correct, 0 otherwise, i.e. SFT on the model's own correct samples).
-  - Offline: SFT, and SimPO (an offline preference loss, with wrong answers from another model as the negatives).
-  - 1–0 REINFORCE behaves like GRPO and SimPO behaves like SFT. **What matters is sampling from the current model.**
+  - SFT and GRPO differ in two ways (where the samples come from, and whether wrong answers get pushed down), so they test all four combinations:
+    - On-policy: GRPO (uses negatives) and 1–0 REINFORCE (reward 1 if correct, 0 otherwise, i.e. SFT on the model's own correct samples).
+    - Offline: SFT, and SimPO (an offline preference loss, with wrong answers from another model as the negatives).
+    - 1–0 REINFORCE behaves like GRPO and SimPO behaves like SFT, so the negative gradients aren't what reduces forgetting.
 - **Why on-policy lands near the start: alternating projections.** Take a binary reward $`R(y) \in \{0, 1\}`$ and let $`S`$ be the set of correct outputs.
   - *Correct policies* $`P^* = \{q : \mathbb{E}_q[R] = 1\}`$: every distribution that puts all its mass on $`S`$.
   - *Feasible policies* $`\Pi`$: the ones the network can represent. $`\pi_0`$ and every $`\pi_t`$ are in $`\Pi`$; most of $`P^*`$ is not.
@@ -53,19 +52,19 @@ Sources: [SFT, RL, and On-Policy Distillation Through a Distributional Lens (nre
   - "RL updates only a small subnetwork" ([Mukherjee et al., arXiv 2505.11711](https://arxiv.org/abs/2505.11711)) turned out to be a bfloat16 artifact: RL's small updates don't cross bf16's mantissa threshold, so many weights don't change at all. In fp32 the sparsity disappears with identical performance, and every method gives full-rank updates. 
 - **OPD inherits this.** nrehiew trained an SFT teacher and an RL teacher on a minimal-code-editing task (fix the bug without rewriting anything else).
   - The SFT teacher lost general coding ability (LiveCodeBench 0.286 vs the RL teacher's 0.320).
-  - OPD students of the two teachers ended up nearly identical, slightly beat the RL teacher on held-out bug types, and forgot only a little (0.297 and 0.314).
-  - **The student of the SFT teacher forgot less than its own teacher.** 
-  - Practical upshot: overtrain a specialist however you like (even brute-force SFT), then OPD it into the main model.
+  - OPD students of the two teachers ended up nearly identical, slightly beat the RL teacher on held-out bug types, and forgot only a little (0.297 and 0.314). So the SFT teacher's student forgot less than its own teacher.
+  - In practice, you can overtrain a specialist however you like (even with brute-force SFT), then OPD it into the main model.
 - The optimizer also matters for the learning-forgetting tradeoff; see [Norms and Steepest Descent](../optimization/norms.md#open-questions).
 
 ## SFT
 
 ### Hallucinations
 
-- [Does Fine-Tuning LLMs on New Knowledge Encourage Hallucinations? (arXiv 2405.05904)](https://arxiv.org/pdf/2405.05904) — what happens when SFT examples introduce knowledge the model didn't acquire in pretraining:
+- [Does Fine-Tuning LLMs on New Knowledge Encourage Hallucinations? (arXiv 2405.05904)](https://arxiv.org/pdf/2405.05904): what happens when SFT examples introduce knowledge the model didn't acquire in pretraining:
   - (1) LLMs learn fine-tuning examples with new knowledge _slower_ than examples consistent with the model's pre-existing knowledge
   - (2) Once the examples with new knowledge are eventually learned, they _increase the model's tendency to hallucinate_
-  - Implication: SFT is better at eliciting knowledge/behavior the model already has than at injecting new facts — and since new-knowledge examples are learned late, early stopping mitigates the hallucination cost
+  - Implication: SFT is better at eliciting knowledge/behavior the model already has than at injecting new facts.
+  - Since new-knowledge examples are learned late, early stopping mitigates the hallucination cost.
 
 ### SFT Data
 
@@ -75,13 +74,13 @@ Sources: [SFT, RL, and On-Policy Distillation Through a Distributional Lens (nre
   - **Skills keep scaling.** On objective benchmarks (math, code, instruction following, multihop QA), performance rises as a power law in the number of fine-tuning examples. A handful of examples fixes the style but doesn't saturate the math score ([Revisiting the Superficial Alignment Hypothesis, arXiv 2410.03717](https://arxiv.org/abs/2410.03717)). [Tülu 3 (arXiv 2411.15124)](https://arxiv.org/abs/2411.15124) likewise keeps improving with more SFT data.
     - So LIMA's plateau likely reflects its metric: graded helpfulness mostly sees style.
   - **Small reasoning sets need a strong base.** s1 (1,000 examples) and LIMO (~800) get strong competition math by fine-tuning Qwen2.5-32B-Instruct, but LIMO's own hypothesis assumes the domain knowledge was "comprehensively encoded during pre-training". OpenThoughts (below) beats both s1.1 and LIMO at every data scale it tested, up to 1.2M examples.
-- **"Quality" means good questions and the right teacher, not polished answers.** Most of the evidence is from [OpenThoughts (arXiv 2506.04178)](https://arxiv.org/abs/2506.04178): 1,000+ controlled ablations of a reasoning-SFT pipeline, where questions are collected and a teacher model writes the answers ([off-policy distillation](#off-policy-distillation)).
+- **Good questions and the right teacher matter more than polished answers.** Most of the evidence is from [OpenThoughts (arXiv 2506.04178)](https://arxiv.org/abs/2506.04178): 1,000+ controlled ablations of a reasoning-SFT pipeline, where questions are collected and a teacher model writes the answers ([off-policy distillation](#off-policy-distillation)).
   - **Question source and difficulty matter.** The best and worst code question sources differ by 17.2 points. Filtering questions by LLM-rated difficulty or response length beats the fastText/embedding filters used for pretraining data.
-  - **Answer filtering doesn't.** No verification or answer-filtering method gave a significant gain, so keep the samples.
+  - **Answer filtering doesn't help.** No verification or answer-filtering method gave a significant gain, so keep the samples.
   - **The best model isn't always the best teacher.** QwQ-32B beats DeepSeek-R1 as a teacher (+1.9 points on code, +2.6 on math) despite scoring lower itself. Models of 3B or less learn better from shorter, simpler chains ([Small Models Struggle to Learn from Strong Reasoners, arXiv 2502.12143](https://arxiv.org/abs/2502.12143)).
   - At million-example scale, self-scoring selection methods barely beat random. Diversity matters more than quality, and filtering by token length is the one reliable trick ([Xia et al., arXiv 2410.09335](https://arxiv.org/abs/2410.09335)).
 - **More data doesn't have to mean more prompts.**
-  - **More answers per question count as scale.** Sampling 16 teacher answers per question matches or beats covering more questions with fewer answers each (OpenThoughts).
+  - **Extra answers per question work as well as extra questions.** Sampling 16 teacher answers per question matches or beats covering more questions with fewer answers each (OpenThoughts).
     - Contrast with DPO, where extra pairs per prompt didn't help Tülu 3 (see [preference data lessons](#direct-preference-optimization-dpo)).
   - **Repeating beats new data at a fixed number of gradient updates** ([Data Repetition Beats Data Scaling, arXiv 2602.11149](https://arxiv.org/abs/2602.11149)). Olmo3-7B trained on 400 long chain-of-thought samples for 128 epochs beats 51,200 samples for 1 epoch by 12–26 points on AIME and GPQA, and forgets less on MMLU.
     - Gains plateau once training-set token accuracy nears 100% (~32–64 epochs for Olmo3-7B), which makes it a good stopping signal. Held-out validation loss rises the whole time, so it isn't one.
@@ -104,8 +103,8 @@ Sources: [SFT, RL, and On-Policy Distillation Through a Distributional Lens (nre
 Source: [LoRA Without Regret (Schulman / Thinking Machines)](https://thinkingmachines.ai/blog/lora/). FullFT = full fine-tuning. The post writes LoRA as $`W' = W + \frac{\alpha}{r}BA`$, with rank $`r`$, scale $`\alpha`$ (32 by default) and $`B`$ initialized to zero.
 
 - **Why use LoRA at all? Training: fewer GPUs and up to ~1.5× fewer FLOPs. Serving: many adapters on one base.**
-  - **Memory reduces the minimum cluster size needed.** FullFT keeps gradients and Adam moments for every weight, ~16 bytes/param vs 2 for bf16 inference weights (see [Training vs Inference](../performance/basics.md#training-vs-inference)), so it usually needs ~10× more accelerators than sampling from the same model. LoRA keeps that state only for $`A`$ and $`B`$, so it could train on a layout only slightly bigger than sampling.
-  - **Compute is reduced: ~2/3 of FullFT's FLOPs per step.** For an $`N \times N`$ weight, FullFT does $`3N^2`$ multiply-adds (forward $`Wx`$, backward $`W^\top \bar y`$, weight gradient $`x \bar y^\top`$). LoRA skips the weight gradient and adds $`6NR`$ for $`A`$ and $`B`$ at rank $`R`$, so $`2N^2 + 6NR`$ in total.
+  - **Less memory, so a smaller minimum cluster.** FullFT keeps gradients and Adam moments for every weight, ~16 bytes/param vs 2 for bf16 inference weights (see [Training vs Inference](../performance/basics.md#training-vs-inference)), so it usually needs ~10× more accelerators than sampling from the same model. LoRA keeps that state only for $`A`$ and $`B`$, so it could train on a layout only slightly bigger than sampling.
+  - **Less compute: ~2/3 of FullFT's FLOPs per step.** For an $`N \times N`$ weight, FullFT does $`3N^2`$ multiply-adds (forward $`Wx`$, backward $`W^\top \bar y`$, weight gradient $`x \bar y^\top`$). LoRA skips the weight gradient and adds $`6NR`$ for $`A`$ and $`B`$ at rank $`R`$, so $`2N^2 + 6NR`$ in total.
     - At most a ~1.5× saving, and only if LoRA needs the same number of steps (the low-regret regime below). Less at long context, since attention FLOPs don't shrink.
     - In RL, most wall-clock goes to sampling, which LoRA doesn't speed up.
   - **Multi-tenant serving.** The base weights are shared, so one inference server can hold many adapters and batch requests across them (vLLM and SGLang support this).
@@ -171,7 +170,8 @@ Source: [Learning beyond Teacher: Generalized On-Policy Distillation with Reward
 - **Results.** The student is Qwen3-4B-Non-Thinking, and the teachers are GRPO-trained math and code versions of the same model.
   - $`\lambda = 1`$ recovers the teacher. $`\lambda = 1.25`$ beats it: math average 48.0 vs the teacher's 46.0, while 100 more RL steps on the teacher only reach 46.9.
   - $`\lambda = 1.5`$ becomes unstable, which they attribute to the student hacking the implicit reward on tokens with spuriously large log-ratios. Response length grows with $`\lambda`$.
-  - Merging the math and code teachers into one student, training-free weight extrapolation (ExPO: average the teachers' weights, then extrapolate away from the student's) comes close: math 45.0 vs the teacher's 46.0 (ExOPD 47.7), and the best code average of any method (62.6 vs ExOPD's 62.0).
+  - Merging the math and code teachers into one student: ExOPD gets a math average of 47.7 (teacher: 46.0) and a code average of 62.0.
+    - Training-free weight extrapolation (ExPO: average the teachers' weights, then extrapolate away from the student's) comes close on math (45.0) and has the best code average of any method (62.6).
 - **Reward correction for a larger teacher.** With the student's base as $`\pi_{\mathrm{ref}}`$, the reward $`\log(\pi^*/\pi^{\mathrm{student}}_{\mathrm{base}})`$ mixes "what RL taught the teacher" with "big model vs small model".
   - If you have the teacher's pre-RL checkpoint, use it as $`\pi_{\mathrm{ref}}`$, so the reward is exactly the teacher's own implicit RL reward. It helped, at the cost of a forward pass through another large model.
   - $`\pi_{\mathrm{ref}}`$ only matters when $`\lambda \neq 1`$: the objective can be rewritten as $`\mathbb{E}_{y \sim \pi_\theta}[(\lambda - 1)\log(\pi^*/\pi_{\mathrm{ref}})] - D_{KL}(\pi_\theta \,\|\, \pi^*)`$.
@@ -188,7 +188,8 @@ Source: [MOPD: Multi-Teacher On-Policy Distillation (arXiv 2606.30406)](https://
   - Mix-RL (one joint RL run on every domain's prompts): domains interfere, 0.882.
   - Cascade RL (one domain after another): earlier domains decay, e.g. math dropped during the later SWE stage, 0.775.
   - SFT on the teachers' rollouts: uneven, closing only 65% of the gap on SWE, 0.824.
-  - **Weight merging, with no training at all, is a strong baseline.** Task arithmetic (add each teacher's weight change from the SFT checkpoint, scaled) reaches 0.857, beating cascade RL and SFT on rollouts, but it's uneven: it matches the IF teacher yet closes only 73% on math. Plain averaging fails (0.328), about what you'd get if each domain kept only 1/3 of its RL update.
+  - **Weight merging, with no training at all, is a strong baseline.** Task arithmetic (add each teacher's weight change from the SFT checkpoint, scaled) reaches 0.857, beating cascade RL and SFT on rollouts. It's uneven though: it matches the IF teacher but closes only 73% of the gap on math.
+    - Plain weight averaging fails (0.328), about what you'd get if each domain kept only 1/3 of its RL update.
   - MOPD: 0.937, with every domain between 0.91 and 0.95. It also reached teacher-level IF in ~25K samples, where Mix-RL needed 150–180K.
 - **Same-origin teachers matter.** Swapping the math teacher for Qwen3-235B-A22B, a much stronger model that didn't start from the student, made the student's math *worse*.
   - The initial per-token KL was ~5× higher (0.19 vs 0.04). With the sampled-token loss, entropy collapsed (0.30 → 0.21) as the student's rollouts landed in the teacher's low-probability region and got mostly punished. With top-k distillation, training diverged.
@@ -214,37 +215,31 @@ Source: [Self-Distilled Reasoner (arXiv 2601.18734)](https://arxiv.org/abs/2601.
   - Its disagreements with the student are about wording, not math. In a correct rollout it downweights "But", "Wait" and "Hmm", and the largest disagreement in their example was writing "24 − 2*3" instead of "24 − 6".
   - Using *another problem's* solution as the hint works as well or better (two Qwen3-8B studies), so the gain comes from the structure of a worked solution, not from the answer.
   - It hurts models that already reason well: on five thinking models, OPSD pushed accuracy below the base model.
-  - **OPSD swaps RL's sparse but well-aimed signal for a dense but biased one.** nrehiew makes the same point: the per-token signal behaves like a biased RLHF reward model, which is why OPSD needed clipping.
+  - **OPSD's per-token signal is dense but biased**, whereas RL's reward is sparse but aimed at the right thing. nrehiew makes the same point: the signal behaves like a biased RLHF reward model, which is why OPSD needed clipping.
   - Baseten's verdict: it's useful for distilling context you want always on (a system prompt, a constitution), not as a general RL replacement.
 
 ## Reinforcement Learning with Human Feedback (RLHF)
 
-- In pretraining process, it is hard to incorporate additional (human) preferences
-- 4 steps
-  - Pretraining a language model (LM)
-  - Use human responses to fine-tune LM to follow instructions
-  - Gathering data and training a reward model
-    - Gather data
-      - Prompt LMs with prompts $`x`$
-      - Gather responses $`y`$
-      - Get human rankings
-    - Train a reward model
-      - Loss is based on $`P(y_1 > y_2 \mid x) = \sigma(r(x,y_1) - r(x, y_2))`$
-      - Can be any model
-      - Why do we need this? Ideally in the next step, we can ask a human to generate a reward/rank for any $`y \mid x`$, but that's prohibitively expensive.
-  - Fine-tuning the LM with reinforcement learning
-    - ![rlhf.png](images/rlhf.png)[Source](https://huggingface.co/blog/rlhf
+- In pretraining, it is hard to incorporate additional (human) preferences. RLHF adds them in 4 steps:
+  1. Pretrain a language model (LM).
+  2. Fine-tune the LM on human responses, so it follows instructions.
+  3. Train a reward model $`r(x, y)`$ on human preferences. It can be any model.
+     - Data: give LMs prompts $`x`$, gather responses $`y`$, and have humans rank them.
+     - The loss is based on $`P(y_1 > y_2 \mid x) = \sigma(r(x, y_1) - r(x, y_2))`$, the probability that $`y_1`$ is preferred over $`y_2`$.
+     - Why do we need this? Ideally, a human would score every $`y \mid x`$ in the next step, but that's prohibitively expensive.
+  4. Fine-tune the LM with RL against the reward model. The details are in [PPO for LLMs](../rl/notes.md#ppo-for-llms-the-rlhf-recipe).
+- ![rlhf.png](images/rlhf.png)[Source](https://huggingface.co/blog/rlhf)
 
 ## Direct Preference Optimization (DPO)
 
-- Similar to RLHF, but we skip generation of the reward model
+- Similar to RLHF, but we skip training a separate reward model
   - ![dpo.png](images/dpo.png)[Source](https://github.com/rasbt/LLMs-from-scratch/blob/main/ch07/04_preference-tuning-with-dpo/dpo-from-scratch.ipynb)
-- Loss is based on $P(y_1 > y_2 \mid x) = \sigma(\beta(\log\frac{\pi_{PPO}(y_1\mid x)}{\pi_{base}(y_1\mid x)} - \log\frac{\pi_{PPO}(y_2\mid x)}{\pi_{base}(y_2\mid x)}))$
-  - $\beta$ is the KL-penalty coefficient inherited from the RLHF objective. Higher $\beta$ tethers the policy more strongly to the reference, so it moves *less* in response to rankings; lower $\beta$ lets preferences dominate (the overfitting direction).
-  - Subbing this in, new loss function is then no longer dependent on $r:$ <div align="center">
-    $`\displaystyle \mathcal{L}_{\mathrm{DPO}}\left(\pi_{PPO} ; \pi_{base}\right)=-\mathbb{E}_{\left(x, y_1, y_2\right) \sim \mathcal{D}}\left[\log \sigma\left(\beta \log \frac{\pi_{PPO}\left(y_1 \mid x\right)}{\pi_{base}\left(y_1 \mid x\right)}-\beta \log \frac{\pi_{PPO}\left(y_2 \mid x\right)}{\pi_{base}\left(y_2 \mid x\right)}\right)\right]`$ </div>
-- The simplicity of not needing to model a reward model comes at the cost of DPO being more prone to overfitting to preferences and ending up generating nonsense.
-  - While the loss above does have some flavor of minimizing the divergence between $`\pi_{PPO}`$ and $`\pi_{base}`$, we find that this KL-regularization is actually insignificant when preferences are very strong, which is exacerbated by our finite data regime (Section 4.2 of [$`\Psi`$PO paper](https://arxiv.org/pdf/2310.12036))
+- Loss is based on $`P(y_1 > y_2 \mid x) = \sigma\left(\beta\left(\log\frac{\pi_\theta(y_1\mid x)}{\pi_{\mathrm{ref}}(y_1\mid x)} - \log\frac{\pi_\theta(y_2\mid x)}{\pi_{\mathrm{ref}}(y_2\mid x)}\right)\right)`$, with $`\pi_\theta`$ the policy being trained and $`\pi_{\mathrm{ref}}`$ the frozen reference
+  - $`\beta`$ is the KL-penalty coefficient inherited from the RLHF objective. Higher $`\beta`$ tethers the policy more strongly to the reference, so it moves *less* in response to rankings; lower $`\beta`$ lets preferences dominate (the overfitting direction).
+  - Subbing this in, new loss function is then no longer dependent on $`r`$: <div align="center">
+    $`\displaystyle \mathcal{L}_{\mathrm{DPO}}\left(\pi_\theta ; \pi_{\mathrm{ref}}\right)=-\mathbb{E}_{\left(x, y_1, y_2\right) \sim \mathcal{D}}\left[\log \sigma\left(\beta \log \frac{\pi_\theta\left(y_1 \mid x\right)}{\pi_{\mathrm{ref}}\left(y_1 \mid x\right)}-\beta \log \frac{\pi_\theta\left(y_2 \mid x\right)}{\pi_{\mathrm{ref}}\left(y_2 \mid x\right)}\right)\right]`$ </div>
+- The simplicity of not needing a reward model comes at the cost of DPO being more prone to overfitting to preferences and ending up generating nonsense.
+  - While the loss above does have some flavor of minimizing the divergence between $`\pi_\theta`$ and $`\pi_{\mathrm{ref}}`$, we find that this KL-regularization is actually insignificant when preferences are very strong, which is exacerbated by our finite data regime (Section 4.2 of [$`\Psi`$PO paper](https://arxiv.org/pdf/2310.12036))
     - The paper argues that the reward model is useful as a regularizer because it underfits preferences, preventing this problem. 
 - **Length-normalized DPO** (Tülu 3): divide each log-ratio by its response length, i.e. replace $`\beta`$ with $`\beta/|y_1|`$ and $`\beta/|y_2|`$. This counters the length bias in human and model preferences.
   - In their sweep, it was the only variant that beat the SFT starting point (57.3 vs 55.7). Vanilla DPO got 55.2, the best PPO run 55.5, and the best SimPO run 52.9.
@@ -261,7 +256,12 @@ Source: [Self-Distilled Reasoner (arXiv 2601.18734)](https://arxiv.org/abs/2601.
 
 ## Inference-time scaling 
 
-Motivation: a transformer's depth per forward pass is fixed, so a single pass caps how many sequential steps a computation can take (formally, fixed-depth transformers are constant-depth circuits — [Merrill & Sabharwal, arXiv 2207.00729](https://arxiv.org/abs/2207.00729)) — generating more tokens extends the serial computation graph, since each thinking token is another forward pass whose intermediate result gets cached and becomes attendable. CoT provably lifts this cap: [Li et al., "CoT Empowers Transformers to Solve Inherently Serial Problems" (arXiv 2402.12875)](https://arxiv.org/abs/2402.12875), [Merrill & Sabharwal (arXiv 2310.07923)](https://arxiv.org/abs/2310.07923). Looped/latent-reasoning architectures buy the same serial depth through weight reuse instead of token generation — see [LLM Architectures](../architecture/llm_architectures.md).
+Motivation:
+
+- A transformer's depth per forward pass is fixed, so a single pass caps how many sequential steps a computation can take (formally, fixed-depth transformers are constant-depth circuits, [Merrill & Sabharwal, arXiv 2207.00729](https://arxiv.org/abs/2207.00729)).
+- Generating more tokens extends the serial computation graph: each thinking token is another forward pass whose intermediate result gets cached and can be attended to.
+- Chain-of-thought (CoT) provably lifts this cap: [Li et al., "CoT Empowers Transformers to Solve Inherently Serial Problems" (arXiv 2402.12875)](https://arxiv.org/abs/2402.12875), [Merrill & Sabharwal (arXiv 2310.07923)](https://arxiv.org/abs/2310.07923).
+- Looped/latent-reasoning architectures get the same serial depth by reusing weights instead of generating tokens, see [LLM Architectures](../architecture/llm_architectures.md).
 
 3 methods. Source: [Raschka — The State of LLM Reasoning Model Inference-Time Scaling](https://magazine.sebastianraschka.com/p/state-of-llm-reasoning-and-inference-scaling)
 
@@ -271,24 +271,27 @@ Motivation: a transformer's depth per forward pass is fixed, so a single pass ca
   - Best-of-N with a trained verifier beats majority voting, and the gap grows with $`N`$ (78% vs 70% on MATH at $`N`$ = 1860 with a [process reward model](../evals/llm_evals.md#outcome-vs-process-reward-models))
   - In the revision setup, a logprob scorer can be used just to determine whether the revised answer is better
 - ![raschka_inference_scaling_3methods.png](images/raschka_inference_scaling_3methods.png)[Source](https://github.com/rasbt/reasoning-from-scratch/blob/main/ch04/01_main-chapter-code/ch04_main.ipynb)
-
 - The same survey (14 post-R1 papers) splits methods along a **sequential vs parallel** axis:
-  - Sequential — one completion, made longer/better: CoT, "wait" tokens (s1), thought-switching penalty (discourage premature path changes), self-backtracking, latent reasoning (recurrent hidden iterations instead of visible tokens)
-  - Parallel — many completions, aggregated: majority voting, beam-search variants, test-time preference optimization (reward model critiques/compares responses)
-- Takeaways: no single technique wins across tasks; a small model + heavy inference scaling can match a bigger model (whether that's cheaper depends on query volume); provider "thinking on demand" toggles are likely dialed-back inference scaling, not different models
+  - Sequential (one completion, made longer/better): CoT, "wait" tokens (s1), thought-switching penalty (discourage premature path changes), self-backtracking, latent reasoning (recurrent hidden iterations instead of visible tokens)
+  - Parallel (many completions, aggregated): majority voting, beam-search variants, test-time preference optimization (reward model critiques/compares responses)
+- Takeaways:
+  - No single technique wins across tasks.
+  - A small model + heavy inference scaling can match a bigger model (whether that's cheaper depends on query volume).
+  - Provider "thinking on demand" toggles are likely dialed-back inference scaling rather than different models.
 
 ## Controlling reasoning effort
 
 Source: [Raschka — Controlling Reasoning Effort in LLMs](https://magazine.sebastianraschka.com/p/controlling-reasoning-effort-in-llms)
 
 - Three levels of control:
-  - Prompt-level: effort labels in the system prompt ("Reasoning effort: low/medium/high") — gpt-oss, GPT-5.x
+  - Prompt-level: effort labels in the system prompt ("Reasoning effort: low/medium/high"), e.g. gpt-oss, GPT-5.x
   - Train-time: SFT on effort-conditioned examples; RL with per-effort length penalties; multi-teacher distillation of effort specialists
   - Inference-time: hard/soft token budgets on the reasoning trace; empty `<think></think>` to toggle thinking off
 - Named recipes:
   - DeepSeek V4: train separate effort specialists (non-think / think-high / think-max, each with its own context window and length penalty), then distill into one model
-  - Nemotron 3 Ultra: learned modes + inference-time hard budgets — trains on randomly truncated traces so truncation is in-distribution
+  - Nemotron 3 Ultra: learned modes + inference-time hard budgets. It trains on randomly truncated traces so truncation is in-distribution
   - Kimi K2.5: alternate budgeted and unconstrained RL phases (~25–30% token reduction)
-  - Qwen3: "Thinking Mode Fusion" — an SFT stage mixing thinking and non-thinking examples
+  - Qwen3: "Thinking Mode Fusion", an SFT stage mixing thinking and non-thinking examples
   - Inkling: continuous effort conditioning (0.0–1.0) adjusting token penalties during RL
-- Trade-off: effort ≈ tokens ≈ cost, with diminishing returns at the top settings; small-model-high-effort can match big-model-low-effort. Automatic effort selection is the open problem — manual control via system prompt remains standard 
+- Trade-off: more effort means more tokens and more cost, with diminishing returns at the top settings. A small model at high effort can match a big model at low effort.
+- Automatic effort selection is still an open problem; manual control via the system prompt remains standard.

@@ -54,7 +54,7 @@
       - When one thread is waiting for I/O, the GIL is released, allowing other threads to run and do useful work.
     - Precautions have to be taken in case threads write to the same memory at the same time, since threads run in the same memory space
     - The Global Interpreter Lock (GIL) synchronizes the execution of threads
-    - In CPython, this means that only one thread can execute at a time
+    - In CPython, this means that only one thread can execute at a time (Python 3.13+ also ships an optional free-threaded build without the GIL)
   - Multiprocessing (`multiprocessing`) is the ability of a system to run multiple processors in parallel
     - Processes have separate memory
     - Harder to share objects between processes
@@ -113,7 +113,7 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
     a = ex.map(f, arr) # non-blocking
     b = ex.submit(f, *args) #non-blocking
     for val in a:
-      print(a) # blocking
+      print(val) # blocking
     b.result() # blocking
 
 lock = threading.Lock()
@@ -174,7 +174,7 @@ async with aiofiles.open('filename', 'w') as f:
     await f.write(write_data)
 
 asyncio.run(main())
-loop = asyncio.get_event_loop()
+loop = asyncio.get_running_loop()
 await loop.run_in_executor(None, blocking_f) # Multithreading — pass the function uncalled (args go as extra parameters)
 with concurrent.futures.ProcessPoolExecutor() as pool:
   result = await loop.run_in_executor(pool, cpu_bound) # Multiprocessing
@@ -201,7 +201,7 @@ def f(message):
 shared_queue = multiprocessing.Queue(maxsize = 10)
 with multiprocessing.Pool(initializer = init_worker, initargs = (shared_queue,)) as pool:
     a = pool.map(f, arr) # blocking
-    b = pool.apply_async(f, *args) # non-blocking
+    b = pool.apply_async(f, args) # non-blocking
     c = pool.map_async(f, arr) # non-block
     b.get() # blocking
     c.get() # blocking
@@ -229,13 +229,14 @@ See [SuperFastPython](https://superfastpython.com/multiprocessing-pool-shared-gl
       - `asyncio.run()` is responsible for getting the event loop, running tasks until they are marked as complete, and then closing the event loop.
       - Alternatively, we do
       - ```python
-        loop = asyncio.get_event_loop()
+        loop = asyncio.new_event_loop()
         try:
             loop.run_until_complete(main())
         finally:
-            loop.close()```
+            loop.close()
+        ```
     - **Coroutines:** Functions defined with `async def` are called coroutines. They can be paused and resumed at `await` points.
-      - Coroutines are repurposed generators that take advantage of the peculiarities of generator methods
+      - They grew out of generators (both can pause and resume); the old generator-based coroutines were removed in Python 3.11.
     - **`async`:**
       - Used to define a coroutine function.
       - A coroutine function can be paused at `await` points and resumed later.

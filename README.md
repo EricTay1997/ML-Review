@@ -4,17 +4,16 @@ This repository helps me consolidate my knowledge regarding various ML topics. I
 
 ## [llms/](llms/)
 
-Notes on the modern LLM stack. See the [llms index](llms/README.md) for the full map. Last updated: Dec 16 2026.
+Notes on the modern LLM stack. See the [llms index](llms/README.md) for the full map. Last updated: Dec 16 2026. Newer updates will likely not be made public.
 
 [architecture](llms/architecture/) ·
 [optimization](llms/optimization/) ·
-[data](llms/data/) ·
+[recipe](llms/recipe/) ·
 [post_training](llms/post_training/) ·
 [rl](llms/rl/) ·
 [evals](llms/evals/) ·
 [agents](llms/agents/) ·
-[performance](llms/performance/) ·
-[misc](llms/misc/)
+[performance](llms/performance/)
 
 ## [fundamentals/](fundamentals/)
 

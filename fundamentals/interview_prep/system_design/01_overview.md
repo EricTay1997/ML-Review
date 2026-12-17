@@ -99,7 +99,7 @@
     - Functionality: Uses geographically distributed servers to cache content closer to users
     - Most used for static assets, but can be used to cache dynamic content too 
     - Can be used to cache API responses
-    - Options: Cloudfare, Akamai, Amazon CloudFront 
+    - Options: Cloudflare, Akamai, Amazon CloudFront 
   - Database
     - Relational
       - Advantages

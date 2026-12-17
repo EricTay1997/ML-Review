@@ -64,11 +64,12 @@ _Source: [Weng](https://lilianweng.github.io/posts/2026-06-24-scaling-laws/) unl
 - $`C \approx 6ND`$: 
   - $`2ND`$ for forward 
   - $`4ND`$ for backward (grads w.r.t. activations and weights)
-  - Drops attention's $`n_{ctx}`$ (context length) term, fine while $`n_{ctx} \lesssim 12 d_{model}`$.
+  - Drops attention's $`n_{ctx}`$ (context length) term, fine while $`n_{ctx} \ll 12 d_{model}`$ (the dropped term is $`n_{ctx}/(12 d_{model})`$ times the kept one).
 - Chinchilla's parametric fit ([Hoffmann et al., 2022](https://arxiv.org/abs/2203.15556)), with $`E`$ the irreducible loss and $`a, b, \alpha, \beta`$ fitted constants: <div align="center">
   $`\displaystyle \hat L(N, D) = E + \frac{a}{N^{\alpha}} + \frac{b}{D^{\beta}}`$ </div>
     - Minimizing under $`6ND = C`$ gives $`N_{\mathrm{opt}} \propto C^{\beta/(\alpha+\beta)}`$, $`D_{\mathrm{opt}} \propto C^{\alpha/(\alpha+\beta)}`$. 
     - The fit has $`\alpha \approx \beta`$, so $`N`$ and $`D`$ grow at the same rate, $`\propto C^{0.5}`$.
+- **When serving demand is large, a smaller model trained on more tokens can cost less over its lifetime.** At a fixed target loss, Chinchilla minimizes training compute, roughly $`6ND`$ for a dense model. If you expect to serve $`I`$ inference tokens, a simple combined objective is $`6ND + 2NI`$. The inference term favors a smaller $`N`$, so it can be worth spending extra training compute to reach the target with a longer run on the smaller model. At fixed $`N`$, adding training tokens changes the learned weights and quality at roughly the same per-token serving compute. Actual costs also depend on attention, precision, throughput, and the serving workload. [Beyond Chinchilla-Optimal](https://arxiv.org/abs/2401.00448)
 - Let's reconcile [Kaplan et al. (2020)](https://arxiv.org/abs/2001.08361) ($`N_{\mathrm{opt}} \propto C^{0.73}`$: 10× compute → 5.5× params, 1.8× tokens) with Chinchilla ($`C^{0.5}`$). Same principle, different fits:
   - Kaplan counted non-embedding params and fit mostly small models, where embeddings are a big share of the total. Rewritten in non-embedding units, Chinchilla's law has a *local* exponent ≈ 0.73 at Kaplan's scale that tends to 0.5 as $`C`$ grows ([Pearce & Song, 2024](https://arxiv.org/abs/2406.12907)). 
   - Kaplan also used one LR schedule for every run; Chinchilla found the cosine length has to match the token budget ([Hoffmann et al.](https://arxiv.org/abs/2203.15556)) ([§3](#3-scaling-data-at-a-fixed-model)).
@@ -79,8 +80,8 @@ _Source: [Weng](https://lilianweng.github.io/posts/2026-06-24-scaling-laws/) unl
     - $`D'`$ only increases with $`R_D`$: this model can say repeats stop helping, never that they hurt.
   - [Lovelace et al. (2026)](https://arxiv.org/abs/2605.01640): **models repeats as full data plus an overfitting penalty.** <div align="center">
     $`\displaystyle \hat L = E + \frac{a}{N^{\alpha}} + \frac{b}{\left(U_D(1+R_D)\right)^{\beta}} + P\, R_D\, \frac{N}{U_D}`$ </div>
-    - The penalty grows with repeats and with parameters per unique token $`N/U_D`$ (bigger models overfit repeats faster). Their 4-parameter fit makes it superlinear in both ($`\approx R_D^{1.7} N^{1.3}`$).
-    - So loss is U-shaped in epochs. **Too many repeats** is where $`\partial \hat L / \partial R_D = 0`$: <div align="center">
+    - The penalty grows with repeats and with parameters per unique token $`N/U_D`$ (bigger models overfit repeats faster). This is their one-parameter form; their better-fitting four-parameter form makes the penalty superlinear in both ($`\approx R_D^{1.7} N^{1.3}`$).
+    - So loss is U-shaped in epochs. **Too many repeats** is where $`\partial \hat L / \partial R_D = 0`$, which for the one-parameter form gives: <div align="center">
       $`\displaystyle \text{epochs}^* = \left(\frac{\beta\, b\, U_D^{1-\beta}}{P\, N}\right)^{1/(1+\beta)} \propto \frac{U_D^{0.40}}{N^{0.70}}`$ </div>
     - From their fit: ~5–10 epochs when $`N \approx U_D`$, more for models small relative to their data. Doubling the model cuts tolerable epochs by $`2^{0.7} \approx 1.6\times`$.
     - At fixed compute the law recommends fewer (3–6 epochs in their runs), and past a compute threshold, **spend on a bigger model and cut epochs**. 
@@ -191,7 +192,7 @@ _Source: [McCandlish et al., 2018](https://arxiv.org/abs/1812.06162)._
     - $`B_{\mathrm{noise}} := \mathrm{tr}(H\Sigma) / (G^\top H G)`$: the batch at which gradient noise equals gradient signal, measured in the curvature metric. $`G`$ true gradient, $`\Sigma`$ per-example gradient covariance, $`H`$ Hessian.
     - $`B_{\mathrm{simple}} := \mathrm{tr}(\Sigma) / \|G\|^2`$: same with $`H \to I`$. The one you can measure.
   - Empirically $`B_{\mathrm{crit}} \approx B_{\mathrm{noise}} \approx B_{\mathrm{simple}}`$, each within an $`O(1)`$ factor, MNIST through Dota.
-  - SNR view: $`\mathbb{E}\|G_B\|^2 = \|G\|^2 (1 + B_{\mathrm{noise}} / B)`$, so at $`B = B_{\mathrm{noise}}`$ the minibatch gradient is half signal, half noise.
+  - SNR view: $`\mathbb{E}\|G_B\|^2 = \|G\|^2 (1 + B_{\mathrm{simple}} / B)`$, so at $`B = B_{\mathrm{simple}}`$ the minibatch gradient is half signal, half noise.
   - Importantly, $`B_{\mathrm{crit}}`$ is a function of the data, the optimizer and training progress. Not model size (per recent work, see below).
 - Below $`B_{\mathrm{crit}}`$, doubling $`B`$ ≈ halves the steps needed. Above, steps stop shrinking (wasting compute).
 - $`B_{\mathrm{crit}}`$ grows during training ($`\|G\|`$ falls faster than the noise), so ramp the batch size up. Larger for harder tasks: tens for MNIST, millions for Dota.
@@ -199,7 +200,7 @@ _Source: [McCandlish et al., 2018](https://arxiv.org/abs/1812.06162)._
 - Measuring: compare per-worker (batch $`B_{\mathrm{small}}`$) and all-reduced (batch $`B_{\mathrm{big}}`$) gradient norms.
   - $`\|G\|^2 \approx \frac{B_{\mathrm{big}} \|G_{\mathrm{big}}\|^2 - B_{\mathrm{small}} \|G_{\mathrm{small}}\|^2}{B_{\mathrm{big}} - B_{\mathrm{small}}}`$, $`\mathrm{tr}(\Sigma) \approx \frac{\|G_{\mathrm{small}}\|^2 - \|G_{\mathrm{big}}\|^2}{1/B_{\mathrm{small}} - 1/B_{\mathrm{big}}}`$. Average over steps before taking the ratio.
 - How $`B_{\mathrm{crit}}`$ scales:
-  - $`B_{\mathrm{noise}} = \mathrm{tr}(\Sigma)/\|G\|^2`$ is measured at the current weights: early on the true gradient $`\|G\|`$ is large and a small batch already sees it; later $`\|G\|`$ shrinks faster than the per-example noise, so it takes a bigger batch to see the signal. **So $`B_{\mathrm{crit}}`$ depends on the domain, the optimizer, and how far training has got.**
+  - $`B_{\mathrm{simple}} = \mathrm{tr}(\Sigma)/\|G\|^2`$ is measured at the current weights: early on the true gradient $`\|G\|`$ is large and a small batch already sees it; later $`\|G\|`$ shrinks faster than the per-example noise, so it takes a bigger batch to see the signal. **So $`B_{\mathrm{crit}}`$ depends on the domain, the optimizer, and how far training has got.**
   - The papers disagree on how to measure "how far":
     - Kaplan et al.: by the loss. $`B_{\mathrm{crit}}(L) \approx B_* / L^{1/\alpha_B}`$ ($`B_* \approx 2 \times 10^8`$ tokens, $`\alpha_B \approx 0.21`$): doubles for every ~13% drop in loss. This implies a bigger model, which reaches a lower loss on the same data, gets a bigger $`B_{\mathrm{crit}}`$.
     - Newer work: by tokens seen. $`B_{\mathrm{crit}}`$ grows with the run's token count $`D`$ and barely with model size ([Zhang et al., 2024](https://arxiv.org/abs/2410.21676); Power Lines: $`B_{\mathrm{crit}} \propto D^{\approx 0.5}`$; StepFun's $`B_{\mathrm{opt}} \propto D^{0.57}`$, [below](#hp-scaling-laws)).
@@ -208,7 +209,7 @@ _Source: [McCandlish et al., 2018](https://arxiv.org/abs/1812.06162)._
     - Within a run: ramp the batch as $`B_{\mathrm{crit}}`$ grows (DeepSeek-V3, MiniMax-01 above).
     - Across runs, for this section's question (same model, double the data): $`B_{\mathrm{crit}}`$ grows only ≈ $`\sqrt2`$. So we can grow the batch by up to ≈ $`\sqrt2`$ (for throughput) and put the remaining ≈ $`\sqrt2`$ into more steps (the $`S^{-1/2}`$ rules).
     - Across optimizers: Muon has higher $`B_{\mathrm{crit}}`$ than AdamW ([Essential AI, 2025](https://arxiv.org/abs/2505.02222)).
-- Confusion worth clearing up — "optimal" vs "critical" batch size. If *every* HP is rescaled with it, choosing any the batch size below $`B_{\mathrm{crit}}`$ shouldn't change the final loss; it's a throughput knob ([tuning playbook](https://github.com/google-research/tuning_playbook)). The "$`B_{\mathrm{opt}}`$" of HP scaling laws exists because those sweeps retune only $`\eta`$ and freeze $`\beta`$, $`\epsilon`$, $`\lambda`$ (How To Scale's guess).
+- Confusion worth clearing up — "optimal" vs "critical" batch size. If *every* HP is rescaled with it, choosing any batch size below $`B_{\mathrm{crit}}`$ shouldn't change the final loss; it's a throughput knob ([tuning playbook](https://github.com/google-research/tuning_playbook)). The "$`B_{\mathrm{opt}}`$" of HP scaling laws exists because those sweeps retune only $`\eta`$ and freeze $`\beta`$, $`\epsilon`$, $`\lambda`$ (How To Scale's guess).
 
 ### HP scaling laws
 
@@ -217,7 +218,7 @@ _Source: [McCandlish et al., 2018](https://arxiv.org/abs/1812.06162)._
   - [StepFun](https://arxiv.org/abs/2503.04715): $`\eta_{\mathrm{opt}} = 1.79\, N^{-0.713} D^{0.307}`$, $`B_{\mathrm{opt}} = 0.58\, D^{0.571}`$ (cosine to a fixed $`10^{-5}`$ floor). Dense and MoE with the same total params land on the same HPs.
   - [AFM (Apple, 2024)](https://arxiv.org/abs/2407.21075): a hybrid. LR from a $`d_{model} = 768`$ proxy transferred with μP-simple (still a slight left-shift for much deeper/larger models); $`B`$ from a scaling law in $`(N, C)`$, with results flat over 0.5–2× the predicted batch; independent weight decay 3.16e-4 held fixed across all sizes and budgets.
   - Only valid for the setup they were fit on (schedule, FLOPs-per-token formula, width/depth ratio). How To Scale plugs DeepSeek's 7B and 67B configs into each law and gets peak LRs 2–3× apart, StepFun the outlier.
-- Open question: StepFun's LR *rises* with $`D`$. Along its own $`B_{\mathrm{opt}} \propto D^{0.571}`$ the step rule ($`\eta \propto S^{-1/2} = (B/D)^{1/2}`$) predicts $`\eta \propto D^{-0.21}`$ — off by $`D^{0.52}`$, basically $`\sqrt D`$. Power Lines' $`\tau`$ is off from the step rule by the same $`\sqrt D`$.
+- Open question: StepFun's LR *rises* with $`D`$. Along its own $`B_{\mathrm{opt}} \propto D^{0.571}`$ the step rule ($`\eta \propto S^{-1/2} = (B/D)^{1/2}`$) predicts $`\eta \propto D^{-0.21}`$ — off by $`D^{0.52}`$, basically $`\sqrt D`$. Power Lines' weight-decay timescale $`\tau = B/(\eta\lambda D)`$ is off from the step rule by the same $`\sqrt D`$.
 
 ### Summary: I double my data
 

@@ -32,8 +32,6 @@
     - Since we assume that $`p_\theta(\mathbf{x} \mid \mathbf{z})`$ is gaussian, we minimize MSE in reconstruction.
     - There is a closed form solution for $`D_{K L}\left(q_\phi\left(\mathbf{z}_i \mid \mathbf{x}_i \right) \| p_\theta(\mathbf{z})\right)`$, which we plug in directly to the loss. 
     - [Understanding Transposed Convolutions](https://towardsdatascience.com/understand-transposed-convolutions-and-build-your-own-transposed-convolution-layer-from-scratch-4f5d97b2967)
-  - ToDo:
-    - Understand more about why we can approximate the loss with empirical quantities. 
 - Variants
   - Vector Quantised VAEs (VQ-VAEs) use a discrete latent space, in which the encoder output is mapped to the nearest vector in a learned codebook, preventing collapse by forcing the encoder to output semantically meaningful, discrete codes.
   - Residual Vector Quantised VAEs (RVQ-VAEs) address limitations of VQ-VAEs, namely the fixed codebook size and potentially limited codebook utilisation.
@@ -62,7 +60,7 @@
     - For $`f \geq 0`$, the zero-variance proposal is $`q^* \propto pf`$ (the $`q(B) = 1`$ case above). Here that is $`p(\mathbf{z})\,p_\theta(\mathbf{x} \mid \mathbf{z}) = p_\theta(\mathbf{x}, \mathbf{z}) \propto p_\theta(\mathbf{z} \mid \mathbf{x})`$, which makes every weight $`w = p_\theta(\mathbf{x})`$ exactly, so one sample suffices.
 - Optimizing $`\log p_\theta(\mathbf{x})`$
   - We want to maximize $`\log p_\theta(\mathbf{x}) = \log \mathbb{E}_{q_\phi(\mathbf{z} \mid \mathbf{x})}[w]`$ over the dataset.
-  - For computational efficiency, we'd like to take just one sample $`\mathbf{z} \sim q_\phi(\mathbf{z} \mid \mathbf{x})`$ per $`\mathbf{x}`$ and use $`\log w`$ (unbiased estimate of the ELBO ELBO).
+  - For computational efficiency, we'd like to take just one sample $`\mathbf{z} \sim q_\phi(\mathbf{z} \mid \mathbf{x})`$ per $`\mathbf{x}`$ and use $`\log w`$ (unbiased estimate of the ELBO).
   - But $`\log`$ is concave, so by Jensen's inequality this systematically under-estimates the log-likelihood: <div align="center">
     $`\displaystyle ELBO = \mathbb{E}_{q_\phi(\mathbf{z} \mid \mathbf{x})}\left[\log w\right] \leq \log \mathbb{E}_{q_\phi(\mathbf{z} \mid \mathbf{x})}\left[w\right] = \log p_\theta(\mathbf{x})`$ </div>
   - Aside: can we do better? Take $`K`$ samples per $`\mathbf{x}`$, average the weights, _then_ take the log. This is the [IWAE](https://arxiv.org/pdf/1509.00519) (importance weighted autoencoder) bound: <div align="center">

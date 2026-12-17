@@ -137,7 +137,7 @@
   - Embed items into the same space
     - Use session data to group items in the same session / within a certain radius of each other together
       - ![word2vec.png](images/word2vec.png)[Source](https://bytebytego.com/courses/machine-learning-system-design-interview/similar-listings-on-vacation-rental-platforms)
-        - Skip-gram negative-sampling objective (maximized; the Airbnb listing-embedding loss — note this is SGNS, not InfoNCE, which is a softmax over one positive vs a set of negatives) = $`\sum_{(c, p) \in D_p} \log \frac{1}{1+e^{-E_c \cdot E_p}}+\sum_{(c, n) \in D_n} \log \frac{1}{1+e^{E_c \cdot E_n}}+\sum_{(c, b) \in D_{\text {booked }}} \log \frac{1}{1+e^{-E_c \cdot E_b}}+\sum_{(c, n) \in D_{\text {hard }}} \log \frac{1}{1+e^{E_c \cdot E_n}}`$
+        - Skip-gram negative-sampling objective (maximized; used for Airbnb's listing embeddings) = $`\sum_{(c, p) \in D_p} \log \frac{1}{1+e^{-E_c \cdot E_p}}+\sum_{(c, n) \in D_n} \log \frac{1}{1+e^{E_c \cdot E_n}}+\sum_{(c, b) \in D_{\text {booked }}} \log \frac{1}{1+e^{-E_c \cdot E_b}}+\sum_{(c, n) \in D_{\text {hard }}} \log \frac{1}{1+e^{E_c \cdot E_n}}`$
     - Use session + sequential data: self-attention.
     - AutoRec
       - Instead of embedding both users and items, we either embed users or items. 

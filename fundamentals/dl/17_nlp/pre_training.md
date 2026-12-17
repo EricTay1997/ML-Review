@@ -119,30 +119,7 @@
         - $`\frac{1}{N}`$ ensures that variance added is invariant to number of transformer blocks.
         - $`\frac{1}{2}`$ is because there are two times we're adding to the residual stream for each block.
           - This means that the intial embedding's contribution to the final embedding is around half. 
-  - GPT-2 to Llama 2
-    - Rounded figures, smaller vocab size, 5x parameters, 4x context length (4k), 3x embed dim (4k), 32 heads, 32 layers, 11k hidden dim.
-    - LayerNorm to RMSNorm ($`y_i = \frac{x_i}{\sqrt{\frac{1}{n}\sum_i x_i^2 + \epsilon}}\gamma_i`$)
-    - GELU to SwiGLU
-    - [RoPE](../../../llms/architecture/attention_transformers/notes.md)
-    - Remove dropout and QKV bias
-    - Uses Google's SentencePiece tokenizer (but Llama 3 goes back to OpenAI's tokenizer)
-  - Llama 2 to Mistral 7B
-    - Sliding Window Attention 
-      - Rolling Buffer Cache for keys and values (only need values for the size of sliding window)
-      - Pre-Fill and Chunking - can parallelize the pre-fill process
-    - [Grouped-query attention](../../../llms/architecture/attention_transformers/notes.md)
-  - Mistral 7B to Mistral 8x7B
-    - [Mixture of Experts](https://huggingface.co/blog/moe#what-is-a-mixture-of-experts-moe) layer
-  - Llama 2 to Llama 3
-    - Larger vocab size (128k), 2x context length (8k), larger FFN hidden dim (11008 → 14336; embedding dim stays 4096), q to k ratio of 4
-    - Modified [RoPE](../../../llms/architecture/attention_transformers/notes.md): New baseline wavelength of 500k (prev 10k)
-    - [Grouped-query attention](../../../llms/architecture/attention_transformers/notes.md)
-  - Llama 3 to Llama 3.1
-    - Much larger context length of 131k
-    - Increased context window with modified [RoPE](../../../llms/architecture/attention_transformers/notes.md)
-  - Llama 3.1 to Llama 3.2
-    - 8B to 1B parameters
-    - Half embed dim (2k), half layers (16), almost half hidden dim (8k), weight_tying, rope freq rescaling factor of 32. 
+  - Llama 2 onward (GPT-2 → Llama 2 → Llama 3.2, Mistral, Mixtral) moved to [llms/architecture](../../../llms/architecture/README.md): the Llama diffs are in [The Decoder Block](../../../llms/architecture/block.md#from-gpt-2-to-llama-2-to-qwen3), Mistral's sliding window in [Sliding windows](../../../llms/architecture/sparse_attention.md#sliding-windows-and-localglobal-stacks), Mixtral in [MoE](../../../llms/architecture/moe.md#the-basic-moe-layer)
 
 ## Inference
 
@@ -152,3 +129,6 @@
     - Beam search trades off accuracy and computational cost by maintaining a fixed number of "beams", until the decoder predicts the "<END>" token.
       - ![beam_search.png](images/beam_search.png)[Source](https://towardsdatascience.com/foundations-of-nlp-explained-visually-beam-search-how-it-works-1586b9849a24)
   - Top-p, Top-k and temperature
+    - Temperature divides the logits before the softmax: below 1 sharpens the distribution, above 1 flattens it.
+    - Top-k samples only from the $`k`$ most likely tokens.
+    - Top-p (nucleus sampling) samples from the smallest set of tokens whose probabilities sum to at least $`p`$, so the set shrinks when the model is confident.

@@ -137,7 +137,9 @@
 - When to use
   - Message queue or stream
 - Need to know
-  - Kafka is biased toward consistency/durability rather than availability: with unclean leader election disabled (default), a partition that loses all in-sync replicas goes offline instead of serving potentially inconsistent data; `acks=all` + `min.insync.replicas` refuses writes rather than losing them
+  - Kafka favours consistency and durability over availability
+    - With unclean leader election disabled (the default), a partition that loses all in-sync replicas goes offline instead of serving possibly inconsistent data.
+    - `acks=all` with `min.insync.replicas` refuses writes rather than losing them.
   - Kafka does not support retries for consumers out of box (AWS SQS does). 
     - Common pattern is set up a "Retry" topic and then a "DLQ" (Dead Letter Queue) Topic
   - You should specify your partition key

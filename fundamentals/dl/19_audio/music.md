@@ -52,8 +52,8 @@
       - Uses a diffusion autoencoder to better capture long range context and create high-quality 48kHz music.
         - Autoencoder: auto-encode magnitude spectrogram into a latent representation
         - Diffusion: 
-          - We corrupt the original audio with a random amount of noise, and train our 1D U-Net to remove that noise.
-          - During the noise removal process, we condition the U-Net on the noise level and the compressed latent, which can have access to a reduced version of the non-noisy audio.
+          - The original audio is corrupted with a random amount of noise, and a 1D U-Net is trained to remove it.
+          - The U-Net is conditioned on the noise level and the compressed latent, which gives it a reduced version of the clean audio.
         - Also uses an efficient and enriched 1D U-Net
     - AudioLDM2
       - ![audioldm2.png](images/audio_ldm2.png)
@@ -64,14 +64,14 @@
         - However, we have now replaced our audio embeddings with AudioMAE. 
         - Therefore, we need to map text to the same embedding space.
         - AudioLDM2 does this by fine-tuning a GPT2 model, conditioned on text, audio or phoneme data, to predict the sequential output of an AudioMAE encoder. 
-        - This shared sequential conditioning space is dubbed the ”Language of Audio”, which again we can think of as semantic audio tokens.
+        - This shared sequential conditioning space is dubbed the "Language of Audio", which again we can think of as semantic audio tokens.
     - Stable Audio
       - Diffusion models are usually trained to generate a fixed-size output
       - ![stability_audio.png](images/stability_audio.png)[Source](https://stability.ai/research/stable-audio-efficient-timing-latent-diffusion)
       - This is similar to AudioLDM but instead of using audio encoding $`E^{\mathbf{x}}`$ they use text encodings. Per MusicLDM this should be worse, but this may be dependent on model/data. 
       - Conditions on music start time and duration
     - Stable Audio 2
-      - Upscales stable audio by using a Diffusion Transformer instead ot the U-Net
+      - Upscales stable audio by using a Diffusion Transformer instead of the U-Net
   - Autoregressive Predictive Coding
     - AudioLM
       - Soundstream encoder to extract acoustic tokens
@@ -107,7 +107,7 @@
 
 ## Music Domain Adaptation for Foundation Models
 
-- There has been applications of PEFT like LoRA/prefix/prompt tuning, adaptors and full-tuning, instruction tuning, etc. in the music domain.
+- There have been applications of PEFT like LoRA/prefix/prompt tuning, adaptors and full-tuning, instruction tuning, etc. in the music domain.
 
 ## Interpretability & Controllability on Music Generation
 
@@ -150,7 +150,7 @@
 - Domain Knowledge
   - Input modification
     - The music transformer uses relative positional self attention, although RoPE somewhat achieves this. 
-    - [Guo](https://arxiv.org/pdf/2212.00973) uses embeddings that influenced by relative pitch and duration, and positional embeddings that account for absolute offset (default doesn't) and beat.
+    - [Guo](https://arxiv.org/pdf/2212.00973) uses embeddings that are influenced by relative pitch and duration, and positional embeddings that account for absolute offset (default doesn't) and beat.
   - Layer modification
     - [Scale-invariant convolutions](https://arxiv.org/pdf/2102.02282) are useful for downbeat tracking.
 - Long Sequence Modeling
@@ -162,15 +162,15 @@
 
 ## Evaluations
 - Audio-domain, quality-focused metrics
-  - Frechét audio distance (FAD; type: P-A, ↓)
+  - Fréchet audio distance (FAD; type: P-A, ↓)
     - Employs an audio encoder (PANN/VGG) pre-trained on, e.g., multilabel audio classification to map an input audio to a feature vector
-    - Then estimate estimates a Gaussian covariance matrix from all feature vectors obtained from generated audios, and likewise for reference audios
-    - Compute the Frechét distance between the two estimated Gaussian distributions
+    - Then estimates a Gaussian covariance matrix from all feature vectors obtained from generated audios, and likewise for reference audios
+    - Compute the Fréchet distance between the two estimated Gaussian distributions
       - $`\displaystyle d^2(F, G)=\min _{X, Y} E|X-Y|^2 = \left|\mu_X-\mu_Y\right|^2+\mathrm{tr}\left[\Sigma_X+\Sigma_Y-2\left(\Sigma_X \Sigma_Y\right)^{1 / 2}\right]`$
   - Inception Score (IS, ↑)
     - Both audio quality and diversity
     - $`\displaystyle I S\left(p_{\text {gen }}, p_{\text {dis }}\right):=\exp \left(\mathbb{E}_{x \sim p_{g e n}}\left[D_{K L}\left(p_{\text {dis }}(\cdot \mid x) \| \int p_{\text {dis }}(\cdot \mid x) p_{g e n}(x) d x\right)\right]\right)`$
-  - Structureness indicator: leverages Fitness Scape-plots, then applies a max operation on the scape-plot as the score(·) function. It aims to describe how much the most-repeated ex- cerpt within a specified time granularity (e.g., 10∼20 seconds) is repeated throughout the entire audio.
+  - Structureness indicator: takes the max over a fitness scape plot. It measures how much the most-repeated excerpt at a given time granularity (e.g. 10-20 seconds) repeats throughout the audio.
 - Audio-domain, control-focused metrics
   - CLAP Score (CLAP, type: P-I, ↑)
     - MuLan Score
@@ -181,7 +181,7 @@
     - Chords: Chord recognition accuracy
     - Tempo: Tempo bin accuracy based on beat detection model
     - Rhythm: Beat F1 score
-    - Intensity: Dynamics correlation  smoothed frame-wise loudness in decibels, and then calculates the Pearson’s correlation between the frame-wise values from reference and generation.
+    - Intensity: Dynamics correlation. Computes the smoothed frame-wise loudness in decibels, then the Pearson correlation between the reference and generated values.
 
 ![data_evals.png](images/data_evals.png)
 - MusicCaps also seems to be a very popular evals dataset. 

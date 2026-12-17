@@ -52,7 +52,7 @@ b = torch.tensor([[ 0,  4,  1,  5],
 b == a.permute(2,0,3,1).reshape(4,4)
 >>> True
 ```
-  - - Reshaping
+  - Reshaping
       - Reshaping is also processed from last dimension to first.
         - I.e. $`B \times C \times H \times W \rightarrow B \times C \times HW`$ would leave the first 2 dimensions untouched. 
         - [Exercise](https://uvadlc-notebooks.readthedocs.io/en/latest/tutorial_notebooks/tutorial15/Vision_Transformer.html)

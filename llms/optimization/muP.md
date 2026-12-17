@@ -16,9 +16,9 @@
   - **Readout, $`1 \times n`$**: training correlates the last features with $`W_{out}`$ (their gradient comes through $`W_{out}^\top`$), and a single row puts all of an aligned $`\|v\| = \Theta(\sqrt n)`$ into one output → LLN → entries $`\Theta(1/n)`$, *including at init* (mechanism in [Deriving the rules](#deriving-the-rules))
   - (Input weights, $`n \times d`$ with $`d`$ fixed, sum over no growing dimension: entries $`\Theta(1)`$)
 - **Important intuition**: 
-  - A full-rank random matrix is a CLT object ($`1/\sqrt n`$ entries); 
-  - Matrices built from a few vectors that are aligned with their input (updates, the readout) are LLN objects ($`1/n`$ entries).
-  - SP (standard parametrization: fan-in init everywhere and one global learning rate, the PyTorch default) only sizes the first. μP sizes all of them, tensor by tensor
+  - Full-rank random matrices fall in the CLT case, so their entries are $`1/\sqrt n`$
+  - Matrices built from a few vectors that are aligned with their input (updates, the readout) fall in the LLN case, so their entries are $`1/n`$
+  - SP (standard parametrization: fan-in init everywhere and one global learning rate, the PyTorch default) only accounts for the first case. μP handles both, tensor by tensor
 
 ## abc parametrization
 
@@ -26,7 +26,7 @@
   - $`W = n^{-a} w`$ 
   - $`w \sim \mathcal{N}(0, n^{-2b})`$
   - LR $`= \eta\, n^{-c}`$ with $`\eta`$ width-independent. 
-- Same function at init ≠ same training. $`\widetilde W x`$ with $`\widetilde W_{ij} \sim \mathcal{N}(0, 1/n)`$ and $`\frac{1}{\sqrt n} W x`$ with $`W_{ij} \sim \mathcal{N}(0, 1)`$ agree at init, but the multiplier also shows up in the gradient: LR $`\eta`$ on $`W`$ ≡ LR $`\eta / n`$ on $`\widetilde W`$ (the NTK parametrization's trick, see [NTK](ntk.md#the-infinite-width-limit))
+- Two parametrizations can agree at init and still train differently. $`\widetilde W x`$ with $`\widetilde W_{ij} \sim \mathcal{N}(0, 1/n)`$ and $`\frac{1}{\sqrt n} W x`$ with $`W_{ij} \sim \mathcal{N}(0, 1)`$ agree at init, but the multiplier also shows up in the gradient: LR $`\eta`$ on $`W`$ ≡ LR $`\eta / n`$ on $`\widetilde W`$ (the NTK parametrization's trick, see [NTK](ntk.md#the-infinite-width-limit))
 - **Symmetry**: the three knobs trade off. Scaling the multiplier by $`\theta`$ and compensating as below leaves the whole training trajectory unchanged:
 
 | Optimizer | Multiplier | Init std | LR |
@@ -46,12 +46,12 @@ For a fixed number of steps as $`n \to \infty`$, with $`h^\ell`$ the layer-$`\el
 - **Non-triviality**: $`\Delta f = \Theta(1)`$, i.e. the function actually changes
 - **Feature learning**: $`\Delta h^\ell = \Theta(1)`$, i.e. the representation actually changes. If it vanishes in every layer, training is a kernel method on frozen features ([NTK](ntk.md#what-this-says-about-feature-learning))
 - **Dynamical dichotomy** (TP4): every stable, non-trivial abc-parametrization has a limit that is *either* a kernel limit *or* a feature-learning limit, never both
-- **Why "maximal"**: each tensor's LR $`\eta_\ell = \eta\, n^{-c}`$ sets how much the tensor's *own* update moves its layer's preactivations, $`\Delta W^\ell x^{\ell-1}`$ ($`x^{\ell-1}`$ the layer's input). Each tensor has one edge between blowing up and freezing. **"Maximal update" = sitting on it**: $`\Delta W^\ell x^{\ell-1} = \Theta(1)`$, the largest change stability allows.
-- **Maximal means maximal effect on the features, not maximal weight movement**
+- **Why "maximal"**: each tensor's LR $`\eta_\ell = \eta\, n^{-c}`$ sets how much the tensor's *own* update moves its layer's preactivations, $`\Delta W^\ell x^{\ell-1}`$ ($`x^{\ell-1}`$ the layer's input). If the LR is too large the layer blows up, and if it's too small the layer freezes. **"Maximal update" means the largest change stability allows**, $`\Delta W^\ell x^{\ell-1} = \Theta(1)`$.
+- "Maximal" refers to the change in the features. It doesn't mean the weights themselves move as much as possible
 - **Why maximal leads to transfer**
   1. **Transfer**: the optimal HPs converge as $`n \to \infty`$ (TP5, Def. A.3). In practice: copy the proxy's HPs to a wider net and they're still ≈ optimal
   2. **Necessary conditions** (TP5, App. J.3): copying the HPs must reproduce the same training at the new width. So (a) the limit at fixed HPs must be stable; and (b) nothing the proxy relies on may fade as $`n`$ grows. The assumption behind (b): the loss depends on the learnt features (true wherever feature learning matters, e.g. LLM pretraining), so how much they move must be width-independent too.
-  3. **Maximal buys transfer**: maximal update is exactly "exponent 0 for every tensor", and μP is the unique stable abc-parametrization that achieves it (TP4, Thm. 5.6). Proxy and target are then the same feature-learning process, differing only by finite-width noise
+  3. **Maximal gives transfer**: maximal update is exactly "exponent 0 for every tensor", and μP is the unique stable abc-parametrization that achieves it (TP4, Thm. 5.6). Proxy and target are then the same feature-learning process, differing only by finite-width noise
   4. **Anything non-maximal doesn't**: every other abc-parametrization is unstable, trivial (never trains in the limit), or by the dichotomy kernel or non-maximal feature learning.
 
 ## Deriving the rules
@@ -77,10 +77,10 @@ Width $`n`$, base width $`n_0`$, ratio $`m = n / n_0`$ (for hidden and output we
 
 - **Hidden** ($`\sigma`$ = entry size; under Adam each entry moves ≈ $`\eta`$ per step)
   - Init: random sum, $`W_0 x \approx \sqrt n\, \sigma \Rightarrow \sigma = 1/\sqrt n`$. Fan-in, same as SP
-  - Update: aligned sum, $`\Delta W x \approx n\, \eta \Rightarrow \eta \propto 1/m`$. SP's single LR gets hotter as you widen
+  - Update: aligned sum, $`\Delta W x \approx n\, \eta \Rightarrow \eta \propto 1/m`$. With SP's single LR, this update grows with width
 - **Input (embedding)**
   - Init: a lookup reads one row, $`h = E_{tok}`$ (the token's embedding): no sum over $`n`$, no width factor. Same as SP
-  - Update: $`\Delta h = \Delta E_{tok} \approx \eta \Rightarrow`$ constant LR. SP's LR, retuned $`\propto 1/m`$, starves it by $`m`$
+  - Update: $`\Delta h = \Delta E_{tok} \approx \eta \Rightarrow`$ constant LR. SP's LR, retuned $`\propto 1/m`$, is too small for the embedding by a factor of $`m`$
 - **Output (readout)**
   - Init: features move along $`W_{out}`$ (their gradient comes through $`W_{out}^\top`$), so $`W_{out} x`$ is an aligned sum, $`n\, \sigma \Rightarrow \sigma = 1/n`$ (SP: $`1/\sqrt n`$)
     - So $`f_0 \approx \sqrt n \cdot \frac1n \to 0`$. Fine (TP4: every feature-learning limit has $`f_0 \to 0`$); zero-init in practice
@@ -94,7 +94,6 @@ Width $`n`$, base width $`n_0`$, ratio $`m = n / n_0`$ (for hidden and output we
   - For hidden weights, that $`1/n`$ is exactly the discount they need, so LR $`\eta`$. 
   - For the embedding it's unwanted, since there's nothing to amplify, so LR $`\times\, m`$. 
   - The readout's own gradient has no such factor, so $`1/m`$ as under Adam
-- **Summary**: the readout gets too much update, so discount it; hidden layers need $`1/n`$ to counter the aligned sum; the embedding gets too little, so boost it
 - The table implies what happens when width changes, not what per-layer differences look like with the base proxy ($m=1$).
 
 ## SP, SP-stable and NTK: what goes wrong
@@ -108,27 +107,29 @@ Width $`n`$, base width $`n_0`$, ratio $`m = n / n_0`$ (for hidden and output we
 | NTK | $`\Theta(1)`$ on raw $`W`$, $`1/\sqrt n`$ multipliers | $`\Theta(n^{-1/2})`$ | $`\Theta(n^{-1/2})`$ | $`\Theta(1)`$ | kernel (the NTK) |
 | μP | per tensor, table above | $`\Theta(1)`$ | $`\Theta(1)`$ | $`\Theta(1)`$ | feature learning |
 
-- **SP**: no stable limit. The only fix is to shrink the LR as width grows, which is why SP's optimal LR slides left as models widen (TP5 Fig. 1; GPT-3 went from $`6 \times 10^{-4}`$ at 125M to $`0.6 \times 10^{-4}`$ at 175B)
-- **SP-stable**: stable, but the LR is pinned by the most-amplified tensor (the readout), so everything else is throttled and features freeze. The embedding is hit hardest
-- **NTK**: stable *by design* with an $`O(1)`$ LR, and frozen *by design* too: each neuron moves $`O(n^{-1/2})`$ while $`n`$ coherent contributions move the output by $`O(1)`$ ([NTK](ntk.md#the-infinite-width-limit)). How To Scale's example: an NTK-parametrized BERT can reach a decent pretraining loss, but its hidden features are near-random, so fine-tuning a fresh head on them works badly. Wider can be *worse*
+- **SP**: no stable limit. The LR has to shrink as width grows, which is why SP's optimal LR slides left as models widen (TP5 Fig. 1; GPT-3 went from $`6 \times 10^{-4}`$ at 125M to $`0.6 \times 10^{-4}`$ at 175B)
+- **SP-stable**: stable, but the LR is set by the most-amplified tensor (the readout), so it's too small for everything else and the features freeze. The embedding is hit hardest
+- **NTK**: stable with an $`O(1)`$ LR, but the features freeze: each neuron moves $`O(n^{-1/2})`$ while $`n`$ coherent contributions move the output by $`O(1)`$ ([NTK](ntk.md#the-infinite-width-limit)). How To Scale's example: an NTK-parametrized BERT can reach a decent pretraining loss, but its hidden features are near-random, so fine-tuning a fresh head on them works badly, and a wider model can do worse
 
 ### Why SP doesn't blow up in practice
 
 Let's reconcile: the theory says SP either diverges or goes lazy, and many LLMs are trained in SP without doing either.
 
-- **At one width, we fit.** We tune the LR for the model we're training. By definition, it is stable.
-- **Across widths, we refit.** SP never carries its LR to a wider model; it retunes, and the tuned LR falls with width (GPT-3: $`6 \times 10^{-4}`$ at 125M → $`0.6 \times 10^{-4}`$ at 175B). The left shift *is* the fix, applied by hand. The price is a new sweep at every scale (or a fitted HP scaling law standing in for one); μTransfer's point is to do that sweep once
-- **At a finite width, "lazy" means throttled, not frozen.** Lazy is an infinite-width property (TP4 defines the kernel regime in the $`n \to \infty`$ limit). At a finite width, one LR set by the most-amplified tensor leaves the others below their own edge by a factor that grows with $`n`$ (≈ $`\sqrt n`$ for SGD's hidden layers when the readout sets the LR). They still move, just less than they could. That costs loss at a fixed width (SP models "underperform the same-width networks in [μP] even after tuning learning rate", TP5 Fig. 1).
-- **In practice, the fitted LR escapes most of the throttling.** It falls slower than theory's $`1/n`$ (≈ $`n^{-1/2}`$ for SGD; [Haas et al., 2025](https://arxiv.org/abs/2505.22491)), past the readout's edge, so the hidden layers sit on theirs (SGD row: $`\Delta h = \eta \sqrt n = \Theta(1)`$) and learn features. Only the embedding stays throttled ($`\Delta h \propto \eta\, n^{-1/2} = n^{-1}`$). The logits pay: they grow with width, but under softmax cross-entropy $`\partial \mathcal{L} / \partial f = p - y`$ ($`p`$ the softmax probabilities, $`y`$ the one-hot target) is bounded, so training stays stable.
-  - Theory gives the *maximal stable* exponent, not the optimum. Practice sits at the edge of stability, so whichever tensor's stability limit binds sets the exponent
+- **At one width**, we tune the LR for the model we're training, so it is stable by definition.
+- **Across widths**, SP doesn't carry its LR to a wider model. It retunes, and the tuned LR falls with width (the GPT-3 numbers above). This costs a new sweep at every scale (or a fitted HP scaling law in its place), whereas μTransfer does the sweep once.
+- **At a finite width, features still move, just less than they could.** The kernel regime is an $`n \to \infty`$ limit (TP4). At a finite width, one LR set by the most-amplified tensor leaves the other tensors below their own maximum by a factor that grows with $`n`$ (≈ $`\sqrt n`$ for SGD's hidden layers when the readout sets the LR). That costs loss at a fixed width (SP models "underperform the same-width networks in [μP] even after tuning learning rate", TP5 Fig. 1).
+- **In practice, the fitted LR falls slower than theory's $`1/n`$**: ≈ $`n^{-1/2}`$ for SGD ([Haas et al., 2025](https://arxiv.org/abs/2505.22491)), which is larger than the readout's stable LR.
+  - At this LR the hidden layers are at their own maximum (SP row above: $`\Delta h = \eta \sqrt n = \Theta(1)`$) and learn features. Only the embedding's LR is still too small ($`\Delta h \propto \eta\, n^{-1/2} = n^{-1}`$).
+  - The logits grow with width, but under softmax cross-entropy $`\partial \mathcal{L} / \partial f = p - y`$ ($`p`$ the softmax probabilities, $`y`$ the one-hot target) is bounded, so training stays stable.
+  - Theory gives the *maximal stable* exponent, which isn't necessarily the optimum. In practice training sits at the edge of stability, so whichever tensor's stability limit binds sets the exponent
   - Under Adam the optimum is ≈ $`1/n`$ for MLPs (the hidden layers bind). AdamW Transformers with trainable LayerNorm gains land at ≈ $`n^{-1/2}`$, dropping toward $`n^{-1}`$ if the gains are removed: the gains behave input-like and tolerate a hotter LR (Haas et al.)
-- **Where refitting isn't enough: the logits.** Output-logit divergence and attention-logit growth still show up at scale ([Wortsman et al., 2023](https://arxiv.org/abs/2309.14322)), patched with z-loss (a penalty on the softmax normalizer), QK-norm (normalizing queries and keys) and logit soft-capping. These are hand fixes for the two places μP changes the scaling for (the readout init, and $`1/d_{head}`$)
+- **Refitting doesn't fix the logits.** Output-logit divergence and attention-logit growth still show up at scale ([Wortsman et al., 2023](https://arxiv.org/abs/2309.14322)), patched with z-loss (a penalty on the softmax normalizer), QK-norm (normalizing queries and keys) and logit soft-capping. These target the same two places where μP changes the scaling (the readout init, and $`1/d_{head}`$)
 - **Under Adam, the refit already does most of μP's job**: an LR tuned $`\propto 1/m`$ matches μP on the hidden layers and the output LR. What's left is the embedding LR (under-trained by $`m`$), the readout init and the attention scale. That's why "μP (simple)", which keeps fan-in init and takes only the $`1/n`$ LR, already transfers LR reasonably well ([Wortsman et al.](https://arxiv.org/abs/2309.14322))
 
 ## Exponents vs Constants
 
-- μP classifies by shape, not function. $`W_q, W_k, W_v, W_o`$ and the MLP's up / gate / down are all $`n \to n`$, so **they get the same rule**.
-- The only attention-specific rules are about the logit $`q^\top k`$, not the weights: $`1/d_{head}`$ and zero-init $`W_q`$. (One wrinkle: QK-norm gains are shared across heads, so if you widen by adding heads they see a growing sum and need their own rule, see [Complete(d)P](#completedp))
+- μP sorts tensors by shape. $`W_q, W_k, W_v, W_o`$ and the MLP's up / gate / down are all $`n \to n`$, so **they get the same rule**.
+- The only attention-specific rules are about the logit $`q^\top k`$: $`1/d_{head}`$ and zero-init $`W_q`$. (One wrinkle: QK-norm gains are shared across heads, so if you widen by adding heads they see a growing sum and need their own rule, see [Complete(d)P](#completedp))
 - So μP says nothing about QKV vs MLP *constants*, and empirically they differ. [Wang et al., 2025](https://arxiv.org/abs/2502.19002) find a **sharpness disparity** across block types that appears within the first ~2% of training and persists. Ordering blocks by sharpness (average Hessian diagonal per parameter), with Emb = embedding, QK = query/key projections, FFN = MLP, VO = value/output projections, Norm = norm gains: <div align="center">
   $`\displaystyle \text{Emb} \ll \text{QK} < \text{FFN} < \text{VO} \ll \text{Norm}`$ </div>
   - Raising each block's LR roughly in inverse proportion (Emb 10×, QK 8×, FFN 6×, VO 4×, all relative to Norm at the base LR) gives ≈2× faster pretraining. Note that the embedding gets the biggest boost, the same thing μP's table says
@@ -142,25 +143,26 @@ Let's reconcile: the theory says SP either diverges or goes lazy, and many LLMs 
   2. Tune the master HPs (global $`\eta`$, init scale, multipliers, Adam betas, schedule) on a small proxy
   3. Widen, and copy them unchanged
 - Headline ([TP5](https://arxiv.org/abs/2203.03466)): HPs tuned on a 40M proxy beat the published GPT-3 6.7B, for ~7% of one pretraining run's compute. Under μP, wider is uniformly better at fixed HPs
-- Debug with a **coordinate check**: log the mean $`\lvert h \rvert`$ of every layer (and the logits) over the first few steps, at several widths. μP gives flat lines in width; any slope means some tensor is mis-scaled
+- Debug with a **coordinate check**: log the mean $`\lvert h \rvert`$ of every layer (and the logits) over the first few steps, at several widths. μP gives flat lines in width; a slope means some tensor is mis-scaled
 - **Which parametrizations transfer?**
-  - In theory, only μP ([§maximal](#desiderata-and-what-maximal-means)), plus everything that is μP in disguise: TP5's equivalent tables, [u-μP](https://arxiv.org/abs/2407.17465) (unit-scaled μP), and spectral μP with Muon ([below](#muon-and-the-spectral-view)). Not SP with a global LR (no stable limit), and not SP-stable or NTK (kernel limits)
-  - In practice it's looser. [Everett et al., 2024](https://arxiv.org/abs/2407.05872) get transfer from SP, NTK and the mean-field parametrization too, once each tensor gets the right LR exponent, and SP with per-layer LRs sometimes beats μP (is that still "SP", though?). [Kosson et al., 2025](https://arxiv.org/abs/2510.19093) find μP's alignment assumptions only hold early in LLM training. After that, independent weight decay is what keeps update sizes width-invariant, so μP acts mostly like an implicit warmup
+  - In theory, only μP ([§maximal](#desiderata-and-what-maximal-means)), plus anything equivalent to it: TP5's equivalent tables, [u-μP](https://arxiv.org/abs/2407.17465) (unit-scaled μP), and spectral μP with Muon ([below](#muon-and-the-spectral-view)). Not SP with a global LR (no stable limit), and not SP-stable or NTK (kernel limits)
+  - In practice it's looser:
+    - [Everett et al., 2024](https://arxiv.org/abs/2407.05872) get transfer from SP, NTK and the mean-field parametrization too, once each tensor gets the right LR exponent, and SP with per-layer LRs sometimes beats μP (is that still "SP", though?).
+    - [Kosson et al., 2025](https://arxiv.org/abs/2510.19093) find μP's alignment assumptions only hold early in LLM training. After that, independent weight decay is what keeps update sizes width-invariant, so μP acts mostly like an implicit warmup
   - Takeaway: **in practice, transfer comes from two ingredients: the right width exponent on every tensor's LR, and independent weight decay** (decay the weights by λ directly, $`\theta \leftarrow (1-\lambda)\theta`$, instead of PyTorch AdamW's $`\eta\lambda`$, which shrinks whenever μP shrinks $`\eta`$)
-- **Not a silver bullet**, because μP is only about width:
-  - Fixing HPs to account for changes in depth, batch size, training horizon, etc. is what [Complete(d)P](#completedp) does; the rules are in [Scaling §2–3](scaling.md#2-scaling-width-and-depth)
+- **μP only covers width.** Changes in depth, batch size, training horizon, etc. are handled by [Complete(d)P](#completedp); the rules are in [Scaling §2–3](scaling.md#2-scaling-width-and-depth)
 
 ## Muon and the spectral view
 
 - μP restated in operator norms ([Yang, Simon & Bernstein, 2023](https://arxiv.org/abs/2310.17813)): for every layer, <div align="center">
   $`\displaystyle \|W_\ell\|_* = \Theta\!\left(\sqrt{n_\ell / n_{\ell-1}}\right) \quad \text{and} \quad \|\Delta W_\ell\|_* = \Theta\!\left(\sqrt{n_\ell / n_{\ell-1}}\right)`$ </div>
   - Sanity check against the table: an aligned rank-1 update of spectral norm 1 on an $`n \times n`$ matrix has $`\Theta(1/n)`$ entries, i.e. the hidden row
-- Muon's update $`UV^\top`$ has every singular value equal to 1, so scaling it by $`\sqrt{\text{fan-out} / \text{fan-in}}`$ satisfies the update half *by construction*, with no per-layer $`1/m`$ ([Norms: Muon normalization schemes](norms.md#muon-normalization-schemes)). Per How To Scale, spectral-μP init + Muon transfers LR across width
+- Muon's update $`UV^\top`$ has every singular value equal to 1, so scaling it by $`\sqrt{\text{fan-out} / \text{fan-in}}`$ satisfies the update half automatically, with no per-layer $`1/m`$ ([Norms: Muon normalization schemes](norms.md#muon-normalization-schemes)). Per How To Scale, spectral-μP init + Muon transfers LR across width
 - Muon only covers the hidden matrices. The embedding and LM head stay on AdamW with μP's rules ([Qwen3.8-Next](https://arxiv.org/abs/2608.30320) does exactly this split)
 
 ## What do popular models do?
 
-- It's not typically easy to infer from an open-source config. A config only shows the forward pass (multipliers on embeddings, logits and residual branches, the attention scale), not per-tensor LRs or the real init (`initializer_range` is just what HF uses to init fresh modules). By the symmetry, μP can be written with no multipliers at all, so **multipliers in a config are evidence of μP, and their absence is evidence of nothing**
+- Whether a model uses μP is hard to infer from an open-source config. A config only shows the forward pass (multipliers on embeddings, logits and residual branches, the attention scale), not per-tensor LRs or the real init (`initializer_range` is just what HF uses to init fresh modules). By the [symmetry](#abc-parametrization), μP can be written with no multipliers at all. So **multipliers in a config suggest μP, but a config without them could still be μP**
 
 | Model | What the report says | Config fingerprint | Camp |
 |---|---|---|---|
@@ -177,7 +179,11 @@ Let's reconcile: the theory says SP either diverges or goes lazy, and many LLMs 
 [Mlodozeniec et al. (Apple), *Completed Hyperparameter Transfer across Modules, Width, Depth, Batch and Duration*](https://arxiv.org/abs/2512.22382), Dec 2025. Its parametrization, Complete(d)P, extends CompleteP (width + depth) to batch size and training duration. Two contributions:
 
 - **One parametrization for four axes**
-  - Width: μP plus fixes. AdamW $`\epsilon`$ is scaled to match the gradient's size. Weight decay is $`\times\, m`$ on hidden and output weights, so $`\eta\lambda`$ is width-invariant. QK-norm gains are treated as shared across heads. The LM-head multiplier is folded into init + LR (the symmetry again), so memory-efficient losses like Cut Cross-Entropy still work
+  - Width: μP plus fixes.
+    - AdamW $`\epsilon`$ is scaled to match the gradient's size.
+    - Weight decay is $`\times\, m`$ on hidden and output weights, so $`\eta\lambda`$ is width-invariant.
+    - QK-norm gains are treated as shared across heads.
+    - The LM-head multiplier is folded into init + LR (the symmetry again), so memory-efficient losses like Cut Cross-Entropy still work
   - Depth: CompleteP's residual branches $`\times\, m_L^{-\alpha}`$ ($`m_L`$ = depth ratio, $`\alpha \in [\frac12, 1]`$ a depth exponent), and both ends transfer
   - Batch and duration: treat AdamW as discretizing a stochastic differential equation (SDE), and hold the SDE fixed. Everything then depends only on the step count $`S = D / B`$ ($`D`$ training tokens, $`B`$ tokens per batch) (derivation in [Scaling §3](scaling.md#3-scaling-data-at-a-fixed-model)): <div align="center">
     $`\displaystyle \eta \propto S^{-1/2}, \quad \lambda \propto S^{-1/2}, \quad 1 - \beta_{1,2} \propto S^{-1}, \quad \epsilon \propto S^{1/2}`$ </div>

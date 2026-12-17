@@ -5,7 +5,6 @@
   - [How I Understand Flow Matching](https://www.youtube.com/watch?v=DDq_pIfHqLs)
   - [An Introduction to Flow Matching](https://mlg.eng.cam.ac.uk/blog/2024/01/20/flow-matching.html)
   - [Flow-based Deep Generative Models](https://lilianweng.github.io/posts/2018-10-13-flow-models/)
-- I apologize for the inconsistent notation in this document, I don't have time right now to edit images.
 
 ## Normalizing Flow
 

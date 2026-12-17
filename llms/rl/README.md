@@ -8,5 +8,3 @@
 | `code.ipynb` | Value iteration / Q-learning / REINFORCE code |
 
 Classic RL foundations (MDPs, value functions, MC vs TD, DQN) live in [fundamentals/dl/18_rl](../../fundamentals/dl/18_rl/notes.md).
-
-Write-up backlog: see [TODO.md](../TODO.md).

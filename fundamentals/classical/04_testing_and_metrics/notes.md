@@ -18,7 +18,7 @@
         * In the binary form, $`-\frac{1}{n}\sum_i (y_i\log(\hat{p}_{i}) + (1-y_i)\log(1-\hat{p}_{i}))`$
         * Normalized: $`\frac{CE}{-(p\log(p) + (1-p)\log(1-p))}`$, where $`p`$ is the average probability over the training set. 
           * 0 is perfect, <1 is better than predicting average. 
-        * Weight rare samples more with focal loss: Instead of $`-\log(p)`$, do $`-(1-p)^\gamma \log(p)`$.
+        * Weight hard samples more (often the rare class) with focal loss: Instead of $`-\log(p)`$, do $`-(1-p)^\gamma \log(p)`$.
     * Losses
       * Huber Loss: MSE if error is small, if not use MAE
       * Quantile loss: $`L(\hat{y}, y) = \max(q(y - \hat{y}), (q-1)(y - \hat{y}))`$

@@ -6,14 +6,11 @@ Notation (the book's, not the lowercase one in Basics): $`B`$ batch, $`T`$ query
 
 ## Serving Engines
 
-- Tensor-RT
-  - TensorRT works by taking a model description, such as an ONNX file, and compiling the model to run more efficiently on a given GPU (optimized runtime engines).
-  - As opposed to the more general `torch.compile`, it is optimized specifically for NVIDIA hardware. 
-    - `torch.compile` does allow us to specify the Tensor-RT backend.
-  - See `bloom_tensorrt_llm.ipynb` in this folder for a hands-on TensorRT-LLM walkthrough.
+- TensorRT-LLM (NVIDIA)
+  - TensorRT compiles a model description (e.g. ONNX) into an engine optimized for a specific NVIDIA GPU; TensorRT-LLM builds on it for LLM serving.
+  - `torch.compile` is more general, and can use TensorRT as a backend.
 - vLLM
-  - Tailored for efficient LLM inference, while Tensor-RT supports a broader range of model types.
-  - Designed to be more flexible in terms of hardware, while Tensor-RT is optimized specifically for NVIDIA GPUs.
+  - Built specifically for LLM serving and runs on more kinds of hardware, while TensorRT targets NVIDIA GPUs only.
   - See [vLLM Internals](#vllm-internals) below.
 
 ## Arithmetic intensity
@@ -72,7 +69,7 @@ Source: [scaling book — inference](https://jax-ml.github.io/scaling-book/infer
 5. **Which axes, in what order** — the training [recipe](parallelism.md#recipe) doesn't transfer. Decode is bandwidth-bound, so the question becomes: which axis cuts the bytes each device streams per step, and what does it cost on the critical path?
    - **TP within the node**: divides the weight bytes per device by $`Y`$, and all $`Y`$ devices stream at once → latency ÷ $`Y`$. Its comms are tiny at decode but sit on the critical path twice per layer, so across InfiniBand the per-collective latency × ~160 collectives per token adds milliseconds to time-per-output-token — hence never TP across nodes
    - **PP only to fit**: stages run in series, so PP doesn't cut latency at all. It exists for models that exceed one node's HBM (405B in bf16 = 810 GB > 8 × 80 GB), and its one hand-off per stage tolerates the slow link. Throughput needs ≥ $`N_{stages}`$ microbatches in flight (vLLM's virtual engines), which shrinks each one's arithmetic intensity
-   - **MoE: EP first**: the only way to spread the expert weights without slicing small-$`F`$ experts, and at decode it plays TP's role — each device streams only its $`E/Z`$ experts per step. Wide EP needs a huge aggregate batch (each device sees $`Bk/Z`$ tokens per step) and load balancing (redundant copies of hot experts). Attention runs DP or a small TP — under MLA the KV latent has effectively one head, so head-sharded TP runs out immediately (point 4) and attention goes data-parallel. DeepSeek-V3 serving: prefill TP4 (+SP) attention × DP8 with EP32 for the experts; decode TP4 attention × DP80 with EP320 over 40 nodes ([arXiv 2412.19437](https://arxiv.org/abs/2412.19437) §3.4 — verify against source)
+   - **MoE: EP first**: the only way to spread the expert weights without slicing small-$`F`$ experts, and at decode it plays TP's role — each device streams only its $`E/Z`$ experts per step. Wide EP needs a huge aggregate batch (each device sees $`Bk/Z`$ tokens per step) and load balancing (redundant copies of hot experts). Attention runs DP or a small TP — under MLA the KV latent has effectively one head, so head-sharded TP runs out immediately (point 4) and attention goes data-parallel. DeepSeek-V3 serving: prefill TP4 (+SP) attention × DP8 with EP32 for the experts; decode TP4 attention × DP80 with EP320 over 40 nodes ([arXiv 2412.19437](https://arxiv.org/abs/2412.19437) §3.4)
    - **Then DP replicas** behind a load balancer for scale-out
 
 ## vLLM Internals
@@ -81,24 +78,23 @@ Source: [scaling book — inference](https://jax-ml.github.io/scaling-book/infer
 
 ### Continuous Batching
 
-- Put all requests into one sequence and process all at once
+- Batch at the level of decode steps instead of whole requests: after every step, finished sequences leave and waiting ones join, so short requests don't wait for long ones and the batch stays full.
 
 ### Paged attention
 
-- KV caches in paged memory
-- Ease of retrieval - think continuous batching! 
+- Store each sequence's KV cache in fixed-size blocks mapped by a block table, like virtual memory pages. No contiguous reservation for the maximum length, so little memory is wasted, and sequences can share blocks (e.g. a common prefix).
 
 ### Chunked prefill 
 
-- Chunks prefill and computes KV cache for each (so long sequences don't slow down everyone)
+- Split a long prompt's prefill into chunks and interleave them with decode steps, so one long prompt doesn't stall token generation for everyone else.
 
 ### Prefix Caching
 
-- Hashes each prefill chunk
+- Hash each block of prompt tokens together with everything before it; a new request whose leading blocks match reuses their KV and skips that part of prefill.
 
 ### Guided decoding 
 
-- Masking logics
+- Constrain the output to a grammar or JSON schema by masking the logits of tokens that would break it at every step.
 
 ### Speculative Decoding
 
@@ -111,7 +107,7 @@ Source: [scaling book — inference](https://jax-ml.github.io/scaling-book/infer
 - Where the drafts come from:
   - **n-gram / prompt lookup**: no draft model at all — match the last few tokens against the prompt and copy what followed. Free, works when the output quotes the input (code edits, summaries, RAG)
   - **Draft model**: a separate small LM sharing the tokenizer
-  - **Medusa** ([Cai et al. 2024](https://arxiv.org/abs/2401.10774)): bolt $`k`$ shallow MLP heads onto the _same_ target feature $`h_t`$; head $`i`$ predicts position $`t{+}i`$ directly (head 1 → "am", head 2 → "very", head 3 → "glad"). The heads are independent — the guess for $`t{+}3`$ never sees the guess for $`t{+}1`$ — so accuracy falls off fast with distance. Top-few per head are combined into a candidate tree, which the target verifies in one pass (tree attention mask)
+  - **Medusa** ([Cai et al. 2024](https://arxiv.org/abs/2401.10774)): bolt $`k`$ shallow MLP heads onto the _same_ target feature $`h_t`$; head $`i`$ predicts position $`t{+}i`$ directly (e.g. after "I": head 1 → "am", head 2 → "very", head 3 → "glad"). The heads are independent — the guess for $`t{+}3`$ never sees the guess for $`t{+}1`$ — so accuracy falls off fast with distance. Top-few per head are combined into a candidate tree, which the target verifies in one pass (tree attention mask)
   - **EAGLE** ([Li et al. 2024](https://arxiv.org/abs/2401.15077)): a lightweight _feature_-draft network — one FC layer + one small decoder block — that autoregresses in feature space: input = target embedding of the chosen token $`t{+}1`$ + $`h_t`$ → predict $`\hat h_{t+1}`$ → run the _original_ LM head to sample $`t{+}2`$ → feed $`\hat h_{t+1}`$ + $`t{+}2`$ back in → $`\hat h_{t+2}`$ → … Build the candidate tree, target verifies. The target model is untouched; the draft path just rolls features forward cheaply
 
 ### Disaggregated P/D

@@ -71,6 +71,7 @@ Note: This was written with reference to [Li's notes](https://www2.stat.duke.edu
     - $\tau^{ipw} = \frac{\sum_i^N Z_iY_i/\hat{e}(X_i)}{\sum_i^N Z_i/\hat{e}(X_i)} - \frac{\sum_i^N (1-Z_i)Y_i/\{1-\hat{e}(X_i)\}}{\sum_i^N (1-Z_i)/\{1-\hat{e}(X_i)\}}$
     - Inverse weighting corrects for covariate imbalance by under-weighting subgroups that may be overrepresented in each treatment group.
   - Combining both: Doubly-Robust (DR) estimator
+    - Adds an inverse-propensity-weighted correction to the outcome regression. It is consistent if either the propensity model or the outcome model is correct, not necessarily both.
 - Extending past linear models
   - Suppose we have many confounders and it is hard to accurately model their impact, especially because they are nonlinear. 
   - Relatedly, how can we incorporate causal principles into more complex algorithms? 

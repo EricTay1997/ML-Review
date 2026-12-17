@@ -35,7 +35,7 @@
   - LU: For square matrices, $\mathbf{A} = \mathbf{LU}$. This isn't guaranteed to exist, but if we permit a permutation matrix, then this is: $\mathbf{PA} = \mathbf{LU}$.
   - Choleseky: Every Hermitian, positive-definite matrix has a unique Cholesky decomposition $`\mathbf{A} = \mathbf{LL}^*`$, where $`\mathbf{L}^*`$ is the conjugate transpose of $`\mathbf{L}`$. 
     - If $`\mathbf{A}`$ is real, we can write $`\mathbf{A} = \mathbf{LL}^{\top}`$, where $`\mathbf{L}`$ has positive diagonal entries.
-  - Why are these decompositions useful? When there is no inverse, or multiple pseudo-inverses. It is also computationally faster! (To add more details)
+  - Why are these decompositions useful? When there is no inverse, or multiple pseudo-inverses. It is also computationally faster!
 - Trace
   - Tr($`\mathbf{A}`$)$`=\sum_i A_{ii}`$
   - When the product is a square matrix, $\mathrm{Tr}\left(\prod_{i=1}^n \mathbf{F}^{(i)}\right)=\mathrm{Tr}\left(\mathbf{F}^{(n)} \prod_{i=1}^{n-1} \mathbf{F}^{(i)}\right)$

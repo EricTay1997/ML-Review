@@ -1,6 +1,6 @@
 # Evals and Reward Models
 
-This note is mainly about post-training: measuring a finished model, and building the rewards that train it. It opens with a short section on pretraining evals.
+Measuring models, and building the rewards that train them in post-training.
 
 Primary sources: [Raschka — LLM evaluation: 4 approaches](https://magazine.sebastianraschka.com/p/llm-evaluation-4-approaches), [Let's Verify Step by Step](https://arxiv.org/abs/2305.20050), [DeepSeekMath-V2](https://arxiv.org/abs/2511.22570), [The Art of Building Verifiers for Computer Use Agents](https://arxiv.org/abs/2604.06240) and the [Composer 2 Technical Report](https://arxiv.org/abs/2603.24477).
 
@@ -12,7 +12,8 @@ Sources: [Perplexity and Intelligence](https://openai.com/index/perplexity-and-i
 
 - **Held-out loss / perplexity.** Per-token cross-entropy on text the model never trained on. Perplexity is $`e^{\text{loss}}`$ (see [Information Theory](../../fundamentals/classical/02_probability_and_info_theory/notes.md#information-theory)), and "log-perplexity" is just the loss.
   - The held-out set must not leak into training: decontaminate the training data against it, e.g. drop documents that share long n-grams with it.
-  - Imperfect: Loss doesn't see RL. GPT-4o and o1 share a loss of ≈ 0.904 and o3 is at 0.902, yet on Anthropic's internal version of the [Epoch Capabilities Index](https://epoch.ai/eci?view=graph&tab=release-date) (ECI, many benchmarks combined into one score) they score 127, 142.5 and 149. GPT-4.5 has the lowest loss (≈ 0.876) but scores 137.
+  - Imperfect: loss misses the gains from RL. GPT-4o, o1 and o3 have nearly the same loss (≈ 0.90), but score 127, 142.5 and 149 on Anthropic's internal version of the [Epoch Capabilities Index](https://epoch.ai/eci?view=graph&tab=release-date) (ECI, many benchmarks combined into one score).
+  - GPT-4.5 has the lowest loss (≈ 0.876) but scores 137.
 - **Loss is a lower bound on capability.** Low loss on unseen data proves the model is at least that good a predictor. High loss may mean a weak model, or just that the eval data or the objective was neglected. Measured loss can rise without the final model getting worse when:
   - the learning rate is brought down differently at the end of training;
   - the model also trains on auxiliary or non-cross-entropy objectives (e.g. text diffusion);
@@ -22,15 +23,13 @@ Sources: [Perplexity and Intelligence](https://openai.com/index/perplexity-and-i
 - **Few-shot benchmarks, scored by likelihood.** Base models take multiple-choice benchmarks (MMLU, HellaSwag, ARC) by comparing the probability of each answer, so no instruction following is needed.
   - Small models can't yet map answers to letters, so they're scored on the answer text itself ("cloze" form).
   - For small ablation runs, track a continuous metric such as the probability of the correct answer. Accuracy is all-or-nothing, so it can sit flat and then jump, which looks like sudden emergence while the underlying probability improved smoothly ([Schaeffer et al.](https://arxiv.org/abs/2304.15004)).
-- **A short fine-tune.** A small amount of supervised fine-tuning (SFT) or RL measures what a base model can actually do, before the full RL run. Evaluators can use the same trick to get the best loss a model can reach, so a strong model can't hide behind a bad-looking number.
-
-The rest of this document will focus on post-training.
+- **A short fine-tune.** A small amount of supervised fine-tuning (SFT) or RL measures what a base model can actually do, before the full RL run. Evaluators can use the same trick to get the best loss a model can reach, in case its raw loss understates it.
 
 ## The four approaches
 
 Source: Raschka. All four approaches score a model's outputs. Two questions: is there an answer key, and what is the judge?
 
-- Multiple choice (e.g. MMLU): pick from given options, scored against the key, often by comparing the model's probability for each option. Cheap and contamination-prone, and it measures recognition, not generation.
+- Multiple choice (e.g. MMLU): pick from given options, scored against the key, often by comparing the model's probability for each option. Cheap and contamination-prone, and it measures recognition rather than generation.
 - Verifiers: a program checks the output against a reference answer or by running it (math answers, unit tests). They are the reward in RLVR, RL with verifiable rewards (see [RL notes](../rl/notes.md#setup)).
 - Human preference (head-to-head): people/models compare outputs and pick the better one; there's no answer key.
   - LMArena: users submit prompts, two anonymous models answer, and the votes become an Elo-style leaderboard.
@@ -67,11 +66,11 @@ Sources: [DeepSeekMath-V2 (arXiv 2511.22570)](https://arxiv.org/abs/2511.22570),
     - $`R_{\mathrm{format}} \in \{0, 1\}`$ checks the template, and
     - $`R_{\mathrm{score}} = 1 - |s' - s|`$ for predicted score $`s'`$ and expert score $`s`$.
   - **The weakness.** On a flawed proof, the verifier earns full reward by naming the right score while hallucinating issues that don't exist.
-- **Meta-verifier: grade the critique, not the proof.**
+- **Meta-verifier: an LLM that scores the verifier's analysis.**
   - Its rubric asks: do the flagged issues actually exist, and do they justify the score under the verifier's rubric?
   - Data: experts score verifier analyses 0 / 0.5 / 1 for quality. The meta-verifier is trained on these with the same format × score-accuracy reward.
   - The verifier is then retrained with $`R_{\mathrm{format}} \cdot R_{\mathrm{score}} \cdot R_{\mathrm{meta}}`$, where $`R_{\mathrm{meta}}`$ is the meta-verifier's quality score. It trains on both datasets, so one model ends up doing verification and meta-verification.
-  - Result: the meta-verifier's average rating of the verifier's analyses rose from 0.85 to 0.96, with score accuracy unchanged. **The meta-verifier fixes the reasoning behind the score, not the score.**
+  - Result: the meta-verifier's average rating of the verifier's analyses rose from 0.85 to 0.96, with score accuracy unchanged. So it improves the reasoning behind the score but doesn't make the score more accurate.
 - **Proof generator.**
   - Base reward: the verifier's score of the proof.
   - Interestingly, when asked to write a proof and grade it, the generator called its proofs correct even when the verifier easily found flaws.
@@ -96,7 +95,7 @@ An agent's output is a trajectory (many actions, tool calls, screenshots) with n
   - a process score (a 0–1 rubric score);
   - an outcome label (success / failure);
   - a diagnosis of where the trajectory failed.
-  - Why process and outcome are separate is a reward-design question, covered in [Process vs outcome](#process-vs-outcome-controllable-vs-uncontrollable).
+  - For why process and outcome are scored separately, see [Process vs outcome](#process-vs-outcome-controllable-vs-uncontrollable).
 - **Rubric aggregation.** We can take the mean, the min, etc.
 - **Variance.** Run the scoring several times; take the median process score and the majority-vote outcome.
 
@@ -110,8 +109,7 @@ An agent's output is a trajectory (many actions, tool calls, screenshots) with n
 - [GLM-5](https://arxiv.org/pdf/2602.15763) uses a **hybrid reward system** to limit [reward hacking](#reward-hacking): three signal types with complementary failure modes:
   - Rule-based rewards: precise and interpretable, but limited to aspects expressible as deterministic rules
   - Outcome reward models (ORMs): low-variance, training-efficient, but most susceptible to hacking ("the policy exploits superficial patterns rather than genuinely improving core capability")
-  - Generative reward models (GRMs): an LM produces scalar/structured evaluations — more robust to exploitation, but higher variance
-  - Blending the three balances precision, efficiency, and robustness
+  - Generative reward models (GRMs): an LM produces scalar/structured evaluations. More robust to exploitation, but higher variance
 
 ### Rubric design
 
@@ -139,8 +137,8 @@ Source: the Universal Verifier ([above](#rubric-verifiers-for-agents)). Agent ta
 ## Reward hacking
 
 - The policy exploits the reward signal instead of improving the capability it proxies. In agentic RL this extends to _environment-level_ exploits: hardcoding expected test outputs, tool-call hacking (satisfying procedural checks without using tool outputs), sandbox edge cases.
-- **Verifier false positives are the attack surface.** A policy learns to exploit whatever the scorer wrongly passes. Let's Verify's ORM gets *worse* on easy problems as $`N`$ grows, and the Universal Verifier paper found that existing web-agent benchmark judges pass over 20% of failed trajectories.
+- **Policies exploit verifier false positives**, i.e. whatever the scorer wrongly passes. Let's Verify's ORM gets *worse* on easy problems as $`N`$ grows, and the Universal Verifier paper found that existing web-agent benchmark judges pass over 20% of failed trajectories.
 - **Honest reward hacks.** Suppose there are 2 valid ways of solving a problem, the current verifier accepts both, but we want to improve the model's ability to do the first method. Then we need to make this preference explicit in the task. Changing the verifier without doing so hurts the training signal.
-- **Judges favor length.** Verbosity is the classic GRM exploit (judges drift toward longer outputs), so Kimi K3's [agentic judge](#rubric-verifiers-for-agents) adds budget-based verbosity control: exceed $`\sigma \cdot \ell_0`$ (a cold-start-estimated verbosity budget × multiplier) and the candidate automatically loses the comparison.
+- **Judges favor length.** To counter this, Kimi K3's [agentic judge](#rubric-verifiers-for-agents) adds budget-based verbosity control: a candidate that exceeds $`\sigma \cdot \ell_0`$ (a multiplier × a verbosity budget estimated at cold start) automatically loses the comparison.
 - **Trained verifiers can be hacked too.** [DeepSeekMath-V2](#generative-verifiers-and-meta-verifiers-deepseekmath-v2)'s verifier could earn full reward with the correct score while hallucinating issues, so a meta-verifier checks its critiques.
 - **Watch for emergent behaviors** (Composer 2). During RL they monitor the model and add a behavior reward when something bad emerges.

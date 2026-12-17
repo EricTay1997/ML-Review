@@ -48,7 +48,7 @@ Knowledge accumulated in the past (originally for interview prep) — good refer
 [Personal Projects](dl/26_personal_projects/) ·
 [Misc](dl/27_misc/notes.md)
 
-Numbering gaps are intentional — those topics moved to `llms/`: 22_post_training → [llms/post_training](../llms/post_training/), 25_computational_performance → [llms/performance](../llms/performance/), 23_safety/05_evals → [llms/evals](../llms/evals/), 17_nlp's scalability was retired along with its old agents note (superseded by [llms/agents/harnesses.md](../llms/agents/harnesses.md)). 18_rl keeps the classic-RL notes; the LLM-era RL work lives in [llms/rl](../llms/rl/).
+Numbering gaps are intentional — those topics moved to `llms/`: 08 (attention and transformers) → [llms/architecture/attention_transformers](../llms/architecture/attention_transformers/notes.md), 22_post_training → [llms/post_training](../llms/post_training/), 25_computational_performance → [llms/performance](../llms/performance/), 23_safety/05_evals → [llms/evals](../llms/evals/), 17_nlp's scalability was retired along with its old agents note (superseded by [llms/agents/harnesses.md](../llms/agents/harnesses.md)). 18_rl keeps the classic-RL notes; the LLM-era RL work lives in [llms/rl](../llms/rl/).
 
 ## [interview_prep/](interview_prep/)
 

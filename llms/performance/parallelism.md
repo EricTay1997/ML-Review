@@ -249,7 +249,7 @@ _From [sharding](https://jax-ml.github.io/scaling-book/sharding/). This is the p
 
 ## Strategies
 
-_From [training](https://jax-ml.github.io/scaling-book/training/) and [GPUs](https://jax-ml.github.io/scaling-book/gpus/). For each strategy, we ask the same three questions: **what is sharded**, **what is communicated per step**, **when do we go bandwidth-bound**.
+_From [training](https://jax-ml.github.io/scaling-book/training/) and [GPUs](https://jax-ml.github.io/scaling-book/gpus/). For each strategy, we ask the same three questions: **what is sharded**, **what is communicated per step**, **when do we go bandwidth-bound**._
 
 For simplicity’s sake, we’ll approximate a Transformer as a stack of MLP blocks. 
 
@@ -386,13 +386,12 @@ Source: [scaling book](https://jax-ml.github.io/scaling-book/training/)
 
 ### Pipeline parallelism
 
-- Note that we can _also_ combine pipeline parallelism! In the pseudocode above, TPU 0 is almost always idle.
-- Pipeline parallelism splits the model across devices, whilst introducing minimal communication across devices, although also facing the pipeline bubble issue.
+- Pipeline parallelism splits the model's layers across devices. It communicates little (one activation hand-off per stage boundary), but naively each device sits idle while the others work: the pipeline bubble.
   - ![pipeline1.png](images/pipeline1.png)[Source](https://uvadlc-notebooks.readthedocs.io/en/latest/tutorial_notebooks/scaling/JAX/pipeline_parallel_simple.html)
-- _(existing)_ Micro-Batching
+- Micro-Batching
   - Micro-Batching mitigates the pipeline bubble issue.
   - ![pipeline2.png](images/pipeline2.png)[Source](https://uvadlc-notebooks.readthedocs.io/en/latest/tutorial_notebooks/scaling/JAX/pipeline_parallel_simple.html)
-- _(existing)_ Looping Pipelines
+- Looping Pipelines
   - Looping mitigates the pipeline bubble issue further.
   - ![pipeline3.png](images/pipeline3.png)![pipeline4.png](images/pipeline4.png)[Source](https://uvadlc-notebooks.readthedocs.io/en/latest/tutorial_notebooks/scaling/JAX/pipeline_parallel_looping.html)
 - We can also, per DeepSeek v3, carefully overlap the forward and backward matmuls.

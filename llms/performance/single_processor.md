@@ -13,7 +13,7 @@ As models and data scale in size, optimizing for more efficient processes become
   - In a sample $`\times`$ feature matrix, it is faster to access samples/features in row/column-major formats.
 - Vectorization
   - Vectorization refers to single instruction, multiple data (SIMD) operations. 
-    - I.e. One instruction carries our the same operation on a number of operands in parallel.
+    - I.e. One instruction carries out the same operation on a number of operands in parallel.
   - NumPy enables vectorization when we write code in a way that operates on entire arrays rather than looping through individual elements. 
 - Imperative vs Symbolic programming
   - Imperative programming makes it easy to design new models since it is possible to write code with control flow and the ability to use a large amount of the Python software ecosystem.
@@ -25,7 +25,7 @@ As models and data scale in size, optimizing for more efficient processes become
   - Conversions to NumPy are blocking because NumPy has no notion of asynchrony.
 - `torch.compile` makes PyTorch code run faster by JIT-compiling PyTorch code into optimized kernels
   - A Just-In-Time (JIT) compiler compiles code at runtime into a fast executable
-  - The `max-autotune` configuration with profile the model with different optimization configurations and generate optimized machine code for the model using the best found configuration
+  - The `max-autotune` configuration will profile the model with different optimization configurations and generate optimized machine code for the model using the best found configuration
 - JAX
   - JAX is a numerical computing library that has various desirable characteristics for the computations done in DL. 
     - Provides a unified NumPy-like interface to computations that run on CPU, GPU, or TPU, in local or distributed settings
